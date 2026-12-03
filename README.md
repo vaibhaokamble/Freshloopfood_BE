@@ -45,6 +45,13 @@ Use full domain names in Java, such as `stockKeepingUnit`, and descriptive varia
 4. Follow [ProductRepositoryIntegrationTest](src/test/java/com/freshloop/catalog/repository/ProductRepositoryIntegrationTest.java). It saves milk at INR 30.00, closes Spring Boot and its connection pool, starts a fresh application context, then looks up the committed row. It also exercises a different store ID and a duplicate SKU.
 5. Repeat only this checkpoint with the test database selected by running `.\mvnw.cmd -Dtest=ProductRepositoryIntegrationTest test`. Trace which fields Java sets and which values PostgreSQL supplies at insertion.
 
-**Progress:** The backend foundation is complete. Product persistence is the first increment of the catalog feature. Product HTTP routes, supplier workflows, and React catalog screens are upcoming increments.
+## Learn the product API checkpoint
+
+1. Follow `POST /api/v1/products` in [ProductController](src/main/java/com/freshloop/catalog/controller/ProductController.java). The request body contains `{"sku":"milk-500","name":"Milk 500 ml","unit":"packet","sellingPrice":"30.00"}`. Spring validates the fields before the controller calls the service.
+2. Follow [ProductService](src/main/java/com/freshloop/catalog/service/ProductService.java). It resolves the signed-in user's active store membership from PostgreSQL, checks for the administrator role, and saves the product in a transaction. The response includes a string ID and a Location header.
+3. Follow `GET /api/v1/products/{productId}` after restarting the application. A member of the same store can retrieve the product. An unknown ID or a product in another store returns 404.
+4. With the test database selected, run `.\mvnw.cmd -Dtest=ProductControllerIntegrationTest test`. The [controller integration test](src/test/java/com/freshloop/catalog/controller/ProductControllerIntegrationTest.java) supplies test identities through Spring Security, exercises the request pipeline and CSRF checks, and verifies stored data in PostgreSQL. Try tracing the two paths for a zero price (400) and a duplicate SKU (409).
+
+Interactive sign-in is scheduled for the authentication feature. For this checkpoint the test supplies the authenticated request. Next in the catalog are product listing and search, followed by supplier basics and the React catalog screen.
 
 See the [feature delivery plan](FreshLoop_Documents/08_30_DAY_DELIVERY_PLAN.md), [planning handbook](FreshLoop_Documents/00_START_HERE.md), and [open decisions](FreshLoop_Documents/10_REVIEW_AND_DECISION_LOG.md#open-decisions-and-dependencies).

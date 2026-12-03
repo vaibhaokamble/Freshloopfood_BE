@@ -6,6 +6,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Version;
+import java.time.Instant;
+import java.time.LocalDate;
+import org.hibernate.annotations.Generated;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
@@ -36,6 +39,14 @@ public class Product {
     @Version
     private long version;
 
+    private LocalDate observationStartDate;
+
+    @Generated
+    private Instant createdAt;
+
+    @Generated
+    private Instant updatedAt;
+
     protected Product() {}
 
     public Product(long storeId, String stockKeepingUnit, String name, String unit, BigDecimal sellingPrice) {
@@ -52,4 +63,8 @@ public class Product {
     public String getUnit() { return unit; }
     public BigDecimal getSellingPrice() { return sellingPrice; }
     public boolean isActive() { return active; }
+    public long getVersion() { return version; }
+    public LocalDate getObservationStartDate() { return observationStartDate; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
 }
