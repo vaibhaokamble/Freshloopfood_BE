@@ -1,5 +1,6 @@
 package com.freshloop.catalog.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.freshloop.catalog.request.CreateProductRequest;
 import com.freshloop.catalog.response.ProductResponse;
 import com.freshloop.catalog.service.ProductService;
@@ -16,12 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/products")
+@RequiredArgsConstructor
 public class ProductController {
     private final ProductService productService;
-
-    public ProductController(ProductService productService) {
-        this.productService = productService;
-    }
 
     @PostMapping
     public ResponseEntity<ProductResponse> createProduct(Principal principal, @Valid @RequestBody CreateProductRequest request) {

@@ -1,5 +1,8 @@
 package com.freshloop.catalog.entity;
 
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -14,6 +17,8 @@ import java.math.RoundingMode;
 import java.util.Locale;
 
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Product {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -47,8 +52,6 @@ public class Product {
     @Generated
     private Instant updatedAt;
 
-    protected Product() {}
-
     public Product(long storeId, String stockKeepingUnit, String name, String unit, BigDecimal sellingPrice) {
         this.storeId = storeId;
         this.stockKeepingUnit = stockKeepingUnit.strip().toUpperCase(Locale.ROOT);
@@ -56,15 +59,4 @@ public class Product {
         this.unit = unit.strip();
         this.sellingPrice = sellingPrice.setScale(2, RoundingMode.UNNECESSARY);
     }
-
-    public Long getId() { return id; }
-    public String getStockKeepingUnit() { return stockKeepingUnit; }
-    public String getName() { return name; }
-    public String getUnit() { return unit; }
-    public BigDecimal getSellingPrice() { return sellingPrice; }
-    public boolean isActive() { return active; }
-    public long getVersion() { return version; }
-    public LocalDate getObservationStartDate() { return observationStartDate; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
 }

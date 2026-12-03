@@ -1,5 +1,6 @@
 package com.freshloop.catalog.service;
 
+import lombok.RequiredArgsConstructor;
 import com.freshloop.catalog.entity.Product;
 import com.freshloop.catalog.repository.ProductRepository;
 import com.freshloop.catalog.request.CreateProductRequest;
@@ -14,14 +15,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class ProductService {
     private final ProductRepository productRepository;
     private final JdbcClient jdbcClient;
-
-    public ProductService(ProductRepository productRepository, JdbcClient jdbcClient) {
-        this.productRepository = productRepository;
-        this.jdbcClient = jdbcClient;
-    }
 
     private record StoreMembership(long storeId, String role) {}
 

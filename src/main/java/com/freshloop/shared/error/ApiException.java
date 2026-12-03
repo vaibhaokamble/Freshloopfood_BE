@@ -1,7 +1,9 @@
 package com.freshloop.shared.error;
 
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
+@Getter
 public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
@@ -11,7 +13,4 @@ public class ApiException extends RuntimeException {
         this.status = status;
         this.code = code;
     }
-
-    public HttpStatus getStatus() { return status; }
-    public String getCode() { return code; }
 }
