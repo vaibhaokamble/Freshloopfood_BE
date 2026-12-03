@@ -1,6 +1,11 @@
-package com.freshloop.catalog;
+package com.freshloop.catalog.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
@@ -14,8 +19,8 @@ public class Product {
     @Column(nullable = false, updatable = false)
     private long storeId;
 
-    @Column(nullable = false, updatable = false, length = 40)
-    private String sku;
+    @Column(name = "sku", nullable = false, updatable = false, length = 40)
+    private String stockKeepingUnit;
 
     @Column(nullable = false, length = 120)
     private String name;
@@ -33,16 +38,16 @@ public class Product {
 
     protected Product() {}
 
-    public Product(long storeId, String sku, String name, String unit, BigDecimal sellingPrice) {
+    public Product(long storeId, String stockKeepingUnit, String name, String unit, BigDecimal sellingPrice) {
         this.storeId = storeId;
-        this.sku = sku.strip().toUpperCase(Locale.ROOT);
+        this.stockKeepingUnit = stockKeepingUnit.strip().toUpperCase(Locale.ROOT);
         this.name = name.strip();
         this.unit = unit.strip();
         this.sellingPrice = sellingPrice.setScale(2, RoundingMode.UNNECESSARY);
     }
 
     public Long getId() { return id; }
-    public String getSku() { return sku; }
+    public String getStockKeepingUnit() { return stockKeepingUnit; }
     public String getName() { return name; }
     public String getUnit() { return unit; }
     public BigDecimal getSellingPrice() { return sellingPrice; }

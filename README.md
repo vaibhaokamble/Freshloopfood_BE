@@ -31,13 +31,19 @@ $env:FRESHLOOP_DB_URL = 'jdbc:postgresql://localhost:5432/freshloop'
 
 From a second terminal run `curl.exe http://localhost:8080/actuator/health`. Stop the server with Ctrl+C.
 
+## Backend package and naming conventions
+
+Group Java code by business feature under `com.freshloop`. Within each feature, group classes by responsibility as they are introduced. For example, `catalog.entity.Product` maps a database row and `catalog.repository.ProductRepository` handles persistence. Mirror the production package in the test tree and name integration tests for the component they exercise, such as `ProductRepositoryIntegrationTest`.
+
+Use full domain names in Java, such as `stockKeepingUnit`, and descriptive variable names, such as `persistedProduct`. Keep database and API field names aligned with their published contracts.
+
 ## Learn the catalog persistence checkpoint
 
 1. Read [V001](src/main/resources/db/migration/V001__catalog_foundation.sql). A product belongs to a store. PostgreSQL gives each product an ID and enforces one uppercase SKU per store.
-2. Read [Product](src/main/java/com/freshloop/catalog/Product.java). Creating Milk 500 ml converts its SKU to uppercase and represents its INR price as an exact decimal.
-3. Read [ProductRepository](src/main/java/com/freshloop/catalog/ProductRepository.java). Spring Data implements the save operation and the lookup by store and product ID.
-4. Follow [ProductPersistenceTests](src/test/java/com/freshloop/catalog/ProductPersistenceTests.java). It saves milk at INR 30.00, closes Spring Boot and its connection pool, starts a fresh application context, then looks up the committed row. It also exercises a different store ID and a duplicate SKU.
-5. Repeat only this checkpoint with the test database selected by running `.\mvnw.cmd -Dtest=ProductPersistenceTests test`. Trace which fields Java sets and which values PostgreSQL supplies at insertion.
+2. Read [Product](src/main/java/com/freshloop/catalog/entity/Product.java). Creating Milk 500 ml converts its SKU to uppercase and represents its INR price as an exact decimal.
+3. Read [ProductRepository](src/main/java/com/freshloop/catalog/repository/ProductRepository.java). Spring Data implements the save operation and the lookup by store and product ID.
+4. Follow [ProductRepositoryIntegrationTest](src/test/java/com/freshloop/catalog/repository/ProductRepositoryIntegrationTest.java). It saves milk at INR 30.00, closes Spring Boot and its connection pool, starts a fresh application context, then looks up the committed row. It also exercises a different store ID and a duplicate SKU.
+5. Repeat only this checkpoint with the test database selected by running `.\mvnw.cmd -Dtest=ProductRepositoryIntegrationTest test`. Trace which fields Java sets and which values PostgreSQL supplies at insertion.
 
 **Progress:** The backend foundation is complete. Product persistence is the first increment of the catalog feature. Product HTTP routes, supplier workflows, and React catalog screens are upcoming increments.
 
