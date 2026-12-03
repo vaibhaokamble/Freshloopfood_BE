@@ -7,6 +7,9 @@ import com.freshloop.catalog.request.CreateProductRequest;
 import com.freshloop.catalog.response.ProductResponse;
 import com.freshloop.shared.error.ApiException;
 import java.math.BigDecimal;
+import com.freshloop.catalog.response.ProductPageResponse;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -48,6 +51,29 @@ public class ProductService {
             }
             throw exception;
         }
+    }
+
+    @Transactional(readOnly = true)
+    public ProductPageResponse listProducts(String username, String searchText, Boolean active,
+            int page, int size, String sort) {
+        if (page < 0 || size < 1 || searchText.length() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Page must be nonnegative, size must be positive, and search must be at most 100 characters.");
+        }
+        String sortProperty = switch (sort) {
+            case "name" -> "name";
+            case "sku" -> "stockKeepingUnit";
+            case "createdAt" -> "createdAt";
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Sort must be name, sku, or createdAt.");
+        };
+        int pageSize = Math.min(size, 100);
+        if ((long) page * pageSize > Integer.MAX_VALUE) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Requested page is too large.");
+        }
+        var pageable = PageRequest.of(page, pageSize, Sort.by(sortProperty).and(Sort.by("id")));
+        return ProductPageResponse.from(productRepository.searchProducts(
+                membership(username).storeId(), searchText.strip(), active, pageable));
     }
 
     @Transactional(readOnly = true)

@@ -26,6 +26,6 @@ Work through one feature at a time. The foundation checkpoint covers the running
 
 ## Current learning checkpoint
 
-Product persistence, creation and detail lookup are implemented for the catalog portion of REQ-02. The API integration test creates a milk product through the administrator route, reloads it as a clerk after restart, checks store isolation and rejects invalid input and duplicate SKUs. The [backend README](../README.md) gives the command and walkthrough. The test supplies the signed-in identity while interactive login is pending. The next increment is product listing and search. Supplier basics and the React catalog screen follow.
+Product persistence, creation, detail lookup, listing and search are implemented for the catalog portion of REQ-02. The API integration test creates a milk product through the administrator route, reloads it as a clerk after restart, checks store isolation and rejects invalid input and duplicate SKUs. Listing checks cover case-insensitive name/SKU searches, active status, pagination, capped page sizes and invalid parameters. The [backend README](../README.md) gives the command and walkthrough. The test supplies the signed-in identity while interactive login is pending. Supplier basics and the React catalog screen follow.
 
 For each checkpoint record the requirement, concrete example, changed files, test result, remaining gap and next step. The [test plan](07_TEST_AND_TRACEABILITY.md) contains the full acceptance cases.

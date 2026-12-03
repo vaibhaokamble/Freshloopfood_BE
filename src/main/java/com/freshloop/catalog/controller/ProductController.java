@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
+import com.freshloop.catalog.response.ProductPageResponse;
 
 @RestController
 @RequestMapping("/api/v1/products")
@@ -25,6 +27,16 @@ public class ProductController {
     public ResponseEntity<ProductResponse> createProduct(Principal principal, @Valid @RequestBody CreateProductRequest request) {
         var product = productService.createProduct(principal.getName(), request);
         return ResponseEntity.created(URI.create("/api/v1/products/" + product.id())).body(product);
+    }
+
+    @GetMapping
+    public ProductPageResponse listProducts(Principal principal,
+            @RequestParam(name = "q", defaultValue = "") String searchText,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "name") String sort) {
+        return productService.listProducts(principal.getName(), searchText, active, page, size, sort);
     }
 
     @GetMapping("/{productId}")

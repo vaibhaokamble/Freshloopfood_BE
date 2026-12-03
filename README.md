@@ -52,6 +52,16 @@ Use full domain names in Java, such as `stockKeepingUnit`, and descriptive varia
 3. Follow `GET /api/v1/products/{productId}` after restarting the application. A member of the same store can retrieve the product. An unknown ID or a product in another store returns 404.
 4. With the test database selected, run `.\mvnw.cmd -Dtest=ProductControllerIntegrationTest test`. The [controller integration test](src/test/java/com/freshloop/catalog/controller/ProductControllerIntegrationTest.java) supplies test identities through Spring Security, exercises the request pipeline and CSRF checks, and verifies stored data in PostgreSQL. Try tracing the two paths for a zero price (400) and a duplicate SKU (409).
 
-Interactive sign-in is scheduled for the authentication feature. For this checkpoint the test supplies the authenticated request. Next in the catalog are product listing and search, followed by supplier basics and the React catalog screen.
+## Learn product listing and search
+
+Call `GET /api/v1/products?q=milk&active=true&page=0&size=20&sort=name` through an authenticated request. The test supplies that identity while interactive sign-in is pending.
+
+1. The controller reads the query parameters. Search text matches the product name or SKU, ignoring case. An omitted active filter includes both active and inactive products.
+2. The service resolves the user's store, validates the pagination and sort, and caps page size at 100. Sort accepts name, sku or createdAt in ascending order, with the ID as a stable tie-breaker.
+3. The repository queries only that store. Search characters such as percent are literal text. PostgreSQL retrieves the requested page and counts matching rows.
+4. The response contains items, page, size, totalElements and totalPages. The frontend can use these values to display results and enable the next-page control.
+5. Run `.\mvnw.cmd -Dtest=ProductControllerIntegrationTest test` with the test database selected. Its listing checks cover case-insensitive search, active filters, store isolation, pages, empty results, size limits and invalid input.
+
+Next in the catalog are supplier basics and the React catalog screen. Interactive sign-in is scheduled for the authentication feature.
 
 See the [feature delivery plan](FreshLoop_Documents/08_30_DAY_DELIVERY_PLAN.md), [planning handbook](FreshLoop_Documents/00_START_HERE.md), and [open decisions](FreshLoop_Documents/10_REVIEW_AND_DECISION_LOG.md#open-decisions-and-dependencies).

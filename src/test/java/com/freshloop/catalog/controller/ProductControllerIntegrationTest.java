@@ -96,8 +96,42 @@ class ProductControllerIntegrationTest {
                         .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_SKU"));
                 assertThat(database.sql("SELECT count(*) FROM product WHERE store_id = ?")
                         .param(storeId).query(Long.class).single()).isEqualTo(1);
+                database.sql("""
+                        INSERT INTO product (store_id, sku, name, unit, selling_price, active)
+                        VALUES (?, 'BREAD', 'Bakery loaf', 'loaf', 40, true),
+                               (?, 'MILK-1000', 'Milk 1 litre', 'packet', 60, false),
+                               (?, 'FOREIGN', 'Milk from another store', 'packet', 20, true)
+                        """).params(storeId, storeId, otherStoreId).update();
+                http.perform(get(PRODUCTS).with(user(clerk)))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3))
+                        .andExpect(jsonPath("$.size").value(20)).andExpect(jsonPath("$.items[0].sku").value("BREAD"));
+                http.perform(get(PRODUCTS).with(user(clerk)).param("q", "mIlK"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+                http.perform(get(PRODUCTS).with(user(clerk)).param("q", "MILK-500"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+                http.perform(get(PRODUCTS).with(user(clerk)).param("active", "false"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].sku").value("MILK-1000"));
+                http.perform(get(PRODUCTS).with(user(clerk)).param("active", "true").param("q", "milk"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+                http.perform(get(PRODUCTS).with(user(clerk)).param("page", "1").param("size", "1").param("sort", "sku"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(1))
+                        .andExpect(jsonPath("$.totalPages").value(3)).andExpect(jsonPath("$.items[0].sku").value("MILK-1000"));
+                http.perform(get(PRODUCTS).with(user(clerk)).param("page", "9"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+                http.perform(get(PRODUCTS).with(user(clerk)).param("size", "101"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.size").value(100));
+                http.perform(get(PRODUCTS).with(user(clerk)).param("q", "%"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+                http.perform(get(PRODUCTS)).andExpect(status().isUnauthorized());
+                for (String[] invalidParameter : new String[][] {
+                        {"page", "-1"}, {"page", "2147483647"}, {"size", "0"}, {"size", "abc"}, {"q", "x".repeat(101)},
+                        {"sort", "storeId"}, {"active", "invalid"}}) {
+                    http.perform(get(PRODUCTS).with(user(clerk)).param(invalidParameter[0], invalidParameter[1]))
+                            .andExpect(status().isBadRequest())
+                            .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                }
             } finally {
-                database.sql("DELETE FROM product WHERE store_id = ?").param(storeId).update();
+                database.sql("DELETE FROM product WHERE store_id IN (?, ?)").params(storeId, otherStoreId).update();
                 database.sql("DELETE FROM app_user WHERE store_id IN (?, ?)").params(storeId, otherStoreId).update();
                 database.sql("DELETE FROM store WHERE id IN (?, ?)").params(storeId, otherStoreId).update();
             }
