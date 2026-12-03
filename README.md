@@ -1,26 +1,44 @@
 # FreshLoop backend
 
-FreshLoop helps a single food store track stock by batch. The planned release follows a delivery from receipt through sale, allocates the earliest-expiring eligible stock first, and lets a manager review likely surplus and record actual waste. The backend uses Spring Boot. PostgreSQL persistence starts on Day 2, and the React client has a separate repository.
+FreshLoop helps one food store receive stock by batch, sell the earliest-expiring eligible units first, review likely surplus, and record actual waste. This Spring Boot backend uses PostgreSQL. The React client lives in a separate repository.
 
-## Run locally
+## Run the backend locally
 
-Install JDK 21 and open PowerShell in the backend repository. The Maven wrapper downloads Maven and dependencies on the first build.
+Use JDK 21 and PostgreSQL 17. From a PostgreSQL administrator's psql session, create a local application role and two empty databases once. The password command prompts privately.
+
+```sql
+CREATE ROLE freshloop LOGIN;
+\password freshloop
+CREATE DATABASE freshloop OWNER freshloop;
+CREATE DATABASE freshloop_test OWNER freshloop;
+```
+
+Open PowerShell in the backend repository. On this workstation the PostgreSQL tools live under `D:\Installation\Postgres\bin`. Set the password for this terminal session and run the tests against the dedicated test database.
 
 ```powershell
+$env:FRESHLOOP_DB_USER = 'freshloop'
+$env:FRESHLOOP_DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Database password' -AsSecureString)).Password
+$env:FRESHLOOP_DB_URL = 'jdbc:postgresql://localhost:5432/freshloop_test'
 .\mvnw.cmd clean verify
+```
+
+Switch to the development database and start the application. Flyway applies pending migrations, then Hibernate checks the entity mappings.
+
+```powershell
+$env:FRESHLOOP_DB_URL = 'jdbc:postgresql://localhost:5432/freshloop'
 .\mvnw.cmd spring-boot:run
 ```
 
-In a second terminal, run `curl.exe http://localhost:8080/actuator/health`. A healthy backend returns a JSON response with `"status":"UP"`. Press Ctrl+C in the server terminal to stop it. Day 1 runs without a database.
+From a second terminal run `curl.exe http://localhost:8080/actuator/health`. Stop the server with Ctrl+C.
 
-## Day 1 task — completed on 3 December 2026
+## Learn the catalog persistence checkpoint
 
-- [x] Read the [product requirements](FreshLoop_Documents/01_PRD.md) and summarize the release scope above.
-- [x] Review the [open decisions](FreshLoop_Documents/10_REVIEW_AND_DECISION_LOG.md#open-decisions-and-dependencies). Store policies, competition requirements, schedule, and hosting budget still need confirmation.
-- [x] Use the existing backend checkout with its configured GitHub origin. Keep this milestone local at the owner's request.
-- [x] Check the toolchain. Java 21.0.13, Git 2.56.1, Node 26.13.1, and npm 11.20.0 were available. The build pins Maven 3.10.2 and Spring Boot 4.2.0. The PostgreSQL CLI was absent from PATH.
-- [x] Run a clean build, pass the Spring context test (1 passed), start the packaged JAR, and verify that the health endpoint reports `UP`.
+1. Read [V001](src/main/resources/db/migration/V001__catalog_foundation.sql). A product belongs to a store. PostgreSQL gives each product an ID and enforces one uppercase SKU per store.
+2. Read [Product](src/main/java/com/freshloop/catalog/Product.java). Creating Milk 500 ml converts its SKU to uppercase and represents its INR price as an exact decimal.
+3. Read [ProductRepository](src/main/java/com/freshloop/catalog/ProductRepository.java). Spring Data implements the save operation and the lookup by store and product ID.
+4. Follow [ProductPersistenceTests](src/test/java/com/freshloop/catalog/ProductPersistenceTests.java). It saves milk at INR 30.00, closes Spring Boot and its connection pool, starts a fresh application context, then looks up the committed row. It also exercises a different store ID and a duplicate SKU.
+5. Repeat only this checkpoint with the test database selected by running `.\mvnw.cmd -Dtest=ProductPersistenceTests test`. Trace which fields Java sets and which values PostgreSQL supplies at insertion.
 
-**Next task:** Connect PostgreSQL, apply the first Flyway migration, and verify that a saved product can be retrieved after restarting the backend.
+**Progress:** The backend foundation is complete. Product persistence is the first increment of the catalog feature. Product HTTP routes, supplier workflows, and React catalog screens are upcoming increments.
 
-See the [planning handbook](FreshLoop_Documents/00_START_HERE.md) and [30-day delivery plan](FreshLoop_Documents/08_30_DAY_DELIVERY_PLAN.md).
+See the [feature delivery plan](FreshLoop_Documents/08_30_DAY_DELIVERY_PLAN.md), [planning handbook](FreshLoop_Documents/00_START_HERE.md), and [open decisions](FreshLoop_Documents/10_REVIEW_AND_DECISION_LOG.md#open-decisions-and-dependencies).
