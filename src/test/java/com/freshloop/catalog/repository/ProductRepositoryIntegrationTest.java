@@ -3,6 +3,7 @@ package com.freshloop.catalog.repository;
 import com.freshloop.FreshLoopApplication;
 import com.freshloop.catalog.entity.Product;
 import java.math.BigDecimal;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -19,18 +20,28 @@ class ProductRepositoryIntegrationTest {
                 .web(WebApplicationType.NONE).run();
     }
 
+    private Product createMilkProduct(UUID storeId) {
+        var product = new Product();
+        product.setStoreId(storeId);
+        product.setStockKeepingUnit("MILK-500");
+        product.setName("Milk 500 ml");
+        product.setUnit("packet");
+        product.setSellingPrice(new BigDecimal("30.00"));
+        return product;
+    }
+
     @Test
     void committedProductSurvivesRestart() {
-        long storeId;
-        long productId;
+        UUID storeId;
+        UUID productId;
         try (var initialApplicationContext = startApplicationContext()) {
             var jdbcTemplate = initialApplicationContext.getBean(JdbcTemplate.class);
             storeId = jdbcTemplate.queryForObject("""
                     INSERT INTO store (name, timezone, currency)
                     VALUES ('Catalog test', 'Asia/Kolkata', 'INR') RETURNING id
-                    """, Long.class);
+                    """, UUID.class);
             var productRepository = initialApplicationContext.getBean(ProductRepository.class);
-            var milkProduct = new Product(storeId, "milk-500", "Milk 500 ml", "packet", new BigDecimal("30.00"));
+            var milkProduct = createMilkProduct(storeId);
             productId = productRepository.save(milkProduct).getId();
         }
 
@@ -44,9 +55,8 @@ class ProductRepositoryIntegrationTest {
                 assertThat(persistedProduct.getUnit()).isEqualTo("packet");
                 assertThat(persistedProduct.getSellingPrice()).isEqualByComparingTo("30.00");
                 assertThat(persistedProduct.isActive()).isTrue();
-                assertThat(productRepository.findByStoreIdAndId(-1, productId)).isEmpty();
-                assertThatThrownBy(() -> productRepository.save(new Product(storeId, "Milk-500",
-                        "Duplicate", "packet", BigDecimal.ONE)))
+                assertThat(productRepository.findByStoreIdAndId(UUID.randomUUID(), productId)).isEmpty();
+                assertThatThrownBy(() -> productRepository.save(createMilkProduct(storeId)))
                         .isInstanceOf(DataIntegrityViolationException.class);
             } finally {
                 jdbcTemplate.update("DELETE FROM product WHERE store_id = ?", storeId);

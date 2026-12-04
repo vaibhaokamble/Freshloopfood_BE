@@ -1,5 +1,9 @@
 # Technical Requirements Document
 
+## Current implementation checkpoint
+
+Spring Security is deferred during local feature development, as requested on 4 December 2026. Product APIs currently accept unauthenticated calls and use the oldest store (ordered by creation time, then UUID). The security design below remains the target for the later authentication feature.
+
 ## Architecture and boundaries
 
 Use a modular Spring Boot monolith, a React JavaScript client, and PostgreSQL. Serve the production client and API behind one HTTPS origin. During development Vite proxies /api requests to the backend. The browser calls the API and never connects directly to the database.

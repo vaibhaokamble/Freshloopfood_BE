@@ -27,6 +27,8 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     ResponseEntity<ApiError> handleMalformedInput() {
-        return ResponseEntity.badRequest().body(ApiError.of("VALIDATION_ERROR", "Invalid request.", List.of()));
+        return ResponseEntity.badRequest().body(ApiError.of("VALIDATION_ERROR",
+                "Check JSON field names, value types, and URL parameters. Send sellingPrice as a quoted decimal.",
+                List.of()));
     }
 }

@@ -1,8 +1,14 @@
 # REST API contract
 
+## Current development state
+
+The owner deferred Spring Security on 4 December 2026. The implemented product routes currently accept unauthenticated calls and use the oldest store (ordered by creation time, then UUID). Login, roles, session cookies and CSRF requirements below describe the planned secured release. The README documents the current Postman workflow.
+
 ## Conventions
 
-Base path is /api/v1. JSON property names use camelCase. IDs are decimal strings. Money and calculated decimal fields are decimal strings such as "30.00". Input quantities are JSON integers bounded to 1..1000000. Output IDs must be treated as opaque strings. Timestamps use ISO 8601 UTC; business dates use YYYY-MM-DD. Content-Type is application/json except the login form request.
+Implemented product success responses use `ApiResponse<T>` with status, message and data. Creation uses HTTP 201 and status=201 with message="Product created successfully.". Detail and listing use HTTP 200 and status=200. The product object and page object shown below appear inside data. Creation also returns Location. Errors keep the error contract defined below.
+
+Base path is /api/v1. JSON property names use camelCase. IDs are UUID strings, such as "7b605045-6790-4b4b-9b83-77aacd2b7891". Money and calculated decimal fields are decimal strings such as "30.00". Input quantities are JSON integers bounded to 1..1000000. Output IDs must be treated as opaque strings. Timestamps use ISO 8601 UTC; business dates use YYYY-MM-DD. Content-Type is application/json except the login form request.
 
 Protected calls use the session cookie. All writes, including login/logout, include the CSRF header returned by the token endpoint. Require Idempotency-Key on receipt, sale, and waste creation. Apply the FRD role matrix to every route. There is no client-selectable store parameter.
 
@@ -62,7 +68,7 @@ Allow only documented sort values, such as name, sku, expiresOn, and createdAt. 
 
 ## Authentication examples
 
-GET /auth/csrf returns {"headerName":"X-CSRF-TOKEN","token":"<runtime token>"}. The actual header name follows the configured Spring Security token repository. Login sends application/x-www-form-urlencoded username and password with that header and cookies. A successful response uses the same safe shape as /auth/me, for example {"id":"1","username":"manager","role":"MANAGER","store":{"id":"1","name":"FreshLoop Demo"}}. No password data is returned. Login failure uses 401 AUTHENTICATION_FAILED. Rate limit uses 429 with Retry-After.
+GET /auth/csrf returns {"headerName":"X-CSRF-TOKEN","token":"<runtime token>"}. The actual header name follows the configured Spring Security token repository. Login sends application/x-www-form-urlencoded username and password with that header and cookies. A successful response uses the same safe shape as /auth/me, for example {"id":"00000000-0000-4000-8000-000000000001","username":"manager","role":"MANAGER","store":{"id":"00000000-0000-4000-8000-000000000001","name":"FreshLoop Demo"}}. No password data is returned. Login failure uses 401 AUTHENTICATION_FAILED. Rate limit uses 429 with Retry-After.
 
 ## Product and supplier payloads
 
@@ -81,8 +87,8 @@ Product response adds id, active, observationStartDate, version, createdAt, and 
 
 ```json
 {
-  "productId": "10",
-  "supplierId": "3",
+  "productId":"00000000-0000-4000-8000-000000000010",
+  "supplierId":"00000000-0000-4000-8000-000000000003",
   "batchCode": "MILK-A",
   "quantity": 40,
   "unitCost": "22.00",
@@ -96,19 +102,19 @@ The dates are illustrative. Test fixtures use an injected 3 December store date.
 ## Sale payload and allocation
 
 ```json
-{"productId":"10","quantity":50}
+{"productId":"00000000-0000-4000-8000-000000000010","quantity":50}
 ```
 
 ```json
 {
-  "id": "81",
-  "productId": "10",
+  "id":"00000000-0000-4000-8000-000000000081",
+  "productId":"00000000-0000-4000-8000-000000000010",
   "quantity": 50,
   "unitPrice": "30.00",
   "total": "1500.00",
   "allocations": [
-    {"batchId":"21","batchCode":"MILK-A","quantity":40},
-    {"batchId":"22","batchCode":"MILK-B","quantity":10}
+    {"batchId":"00000000-0000-4000-8000-000000000021","batchCode":"MILK-A","quantity":40},
+    {"batchId":"00000000-0000-4000-8000-000000000022","batchCode":"MILK-B","quantity":10}
   ],
   "createdAt":"2026-12-03T05:00:00Z"
 }

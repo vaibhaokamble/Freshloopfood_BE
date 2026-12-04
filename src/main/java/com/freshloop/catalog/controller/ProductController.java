@@ -4,10 +4,13 @@ import lombok.RequiredArgsConstructor;
 import com.freshloop.catalog.request.CreateProductRequest;
 import com.freshloop.catalog.response.ProductResponse;
 import com.freshloop.catalog.service.ProductService;
+import com.freshloop.shared.response.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.security.Principal;
+import java.util.UUID;
+
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,23 +27,29 @@ public class ProductController {
     private final ProductService productService;
 
     @PostMapping
-    public ResponseEntity<ProductResponse> createProduct(Principal principal, @Valid @RequestBody CreateProductRequest request) {
-        var product = productService.createProduct(principal.getName(), request);
-        return ResponseEntity.created(URI.create("/api/v1/products/" + product.id())).body(product);
+    public ResponseEntity<ApiResponse<ProductResponse>> createProduct(
+            @Valid @RequestBody CreateProductRequest createProductRequest) {
+        var productResponse = productService.createProduct(createProductRequest);
+        var apiResponse = new ApiResponse<>(HttpStatus.CREATED.value(), "Product created successfully.", productResponse);
+        return ResponseEntity.created(URI.create("/api/v1/products/" + productResponse.id())).body(apiResponse);
     }
 
     @GetMapping
-    public ProductPageResponse listProducts(Principal principal,
+    public ResponseEntity<ApiResponse<ProductPageResponse>> listProducts(
             @RequestParam(name = "q", defaultValue = "") String searchText,
             @RequestParam(required = false) Boolean active,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "name") String sort) {
-        return productService.listProducts(principal.getName(), searchText, active, page, size, sort);
+        var productPageResponse = productService.listProducts(searchText, active, page, size, sort);
+        return ResponseEntity.ok(new ApiResponse<>(HttpStatus.OK.value(),
+                "Products retrieved successfully.", productPageResponse));
     }
 
     @GetMapping("/{productId}")
-    public ProductResponse getProduct(Principal principal, @PathVariable long productId) {
-        return productService.getProduct(principal.getName(), productId);
+    public ResponseEntity<ApiResponse<ProductResponse>> getProduct(@PathVariable UUID productId) {
+        var productResponse = productService.getProduct(productId);
+        return ResponseEntity.ok(new ApiResponse<>(HttpStatus.OK.value(),
+                "Product retrieved successfully.", productResponse));
     }
 }

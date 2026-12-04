@@ -1,19 +1,22 @@
 package com.freshloop.catalog.service;
 
-import lombok.RequiredArgsConstructor;
 import com.freshloop.catalog.entity.Product;
 import com.freshloop.catalog.repository.ProductRepository;
 import com.freshloop.catalog.request.CreateProductRequest;
+import com.freshloop.catalog.response.ProductPageResponse;
 import com.freshloop.catalog.response.ProductResponse;
+import com.freshloop.settings.repository.StoreRepository;
 import com.freshloop.shared.error.ApiException;
 import java.math.BigDecimal;
-import com.freshloop.catalog.response.ProductPageResponse;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
+import java.math.RoundingMode;
+import java.util.Locale;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,27 +24,22 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ProductService {
     private final ProductRepository productRepository;
-    private final JdbcClient jdbcClient;
+    private final StoreRepository storeRepository;
 
-    private record StoreMembership(long storeId, String role) {}
-
-    private StoreMembership membership(String username) {
-        return jdbcClient.sql("SELECT store_id, role FROM app_user WHERE username = ? AND active")
-                .param(username)
-                .query((row, index) -> new StoreMembership(row.getLong("store_id"), row.getString("role")))
-                .optional().orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Access denied."));
+    private UUID getStoreId() {
+        return storeRepository.findFirstByOrderByCreatedAtAscIdAsc().orElseThrow(() ->
+                new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first.")).getId();
     }
-
     @Transactional
-    public ProductResponse createProduct(String username, CreateProductRequest request) {
-        var membership = membership(username);
-        if (!"ADMIN".equals(membership.role())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Administrator access is required.");
-        }
-        var product = new Product(membership.storeId(), request.stockKeepingUnit(), request.name(),
-                request.unit(), new BigDecimal(request.sellingPrice()));
+    public ProductResponse createProduct(CreateProductRequest createProductRequest) {
+        var product = new Product();
+        product.setStoreId(getStoreId());
+        product.setStockKeepingUnit(createProductRequest.stockKeepingUnit().strip().toUpperCase(Locale.ROOT));
+        product.setName(createProductRequest.name().strip());
+        product.setUnit(createProductRequest.unit().strip());
+        product.setSellingPrice(new BigDecimal(createProductRequest.sellingPrice()).setScale(2, RoundingMode.UNNECESSARY));
         try {
-            return ProductResponse.from(productRepository.save(product));
+            return ProductResponse.from(productRepository.saveAndFlush(product));
         } catch (DataIntegrityViolationException exception) {
             for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
                 if (cause instanceof ConstraintViolationException violation
@@ -54,7 +52,7 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public ProductPageResponse listProducts(String username, String searchText, Boolean active,
+    public ProductPageResponse listProducts(String searchText, Boolean active,
             int page, int size, String sort) {
         if (page < 0 || size < 1 || searchText.length() > 100) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
@@ -72,13 +70,19 @@ public class ProductService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Requested page is too large.");
         }
         var pageable = PageRequest.of(page, pageSize, Sort.by(sortProperty).and(Sort.by("id")));
-        return ProductPageResponse.from(productRepository.searchProducts(
-                membership(username).storeId(), searchText.strip(), active, pageable));
+        UUID storeId = getStoreId();
+        String normalizedSearchText = searchText.strip();
+        var products = active == null
+                ? productRepository.findByStoreIdAndNameContainingIgnoreCaseOrStoreIdAndStockKeepingUnitContainingIgnoreCase(
+                        storeId, normalizedSearchText, storeId, normalizedSearchText, pageable)
+                : productRepository.findByStoreIdAndActiveAndNameContainingIgnoreCaseOrStoreIdAndActiveAndStockKeepingUnitContainingIgnoreCase(
+                        storeId, active, normalizedSearchText, storeId, active, normalizedSearchText, pageable);
+        return ProductPageResponse.from(products);
     }
 
     @Transactional(readOnly = true)
-    public ProductResponse getProduct(String username, long productId) {
-        return productRepository.findByStoreIdAndId(membership(username).storeId(), productId)
+    public ProductResponse getProduct(UUID productId) {
+        return productRepository.findByStoreIdAndId(getStoreId(), productId)
                 .map(ProductResponse::from)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Product not found."));
     }

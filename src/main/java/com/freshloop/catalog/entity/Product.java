@@ -1,31 +1,31 @@
 package com.freshloop.catalog.entity;
 
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Version;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.Generated;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.Locale;
 
 @Entity
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Setter
+@NoArgsConstructor
 public class Product {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     @Column(nullable = false, updatable = false)
-    private long storeId;
+    private UUID storeId;
 
     @Column(name = "sku", nullable = false, updatable = false, length = 40)
     private String stockKeepingUnit;
@@ -52,11 +52,4 @@ public class Product {
     @Generated
     private Instant updatedAt;
 
-    public Product(long storeId, String stockKeepingUnit, String name, String unit, BigDecimal sellingPrice) {
-        this.storeId = storeId;
-        this.stockKeepingUnit = stockKeepingUnit.strip().toUpperCase(Locale.ROOT);
-        this.name = name.strip();
-        this.unit = unit.strip();
-        this.sellingPrice = sellingPrice.setScale(2, RoundingMode.UNNECESSARY);
-    }
 }

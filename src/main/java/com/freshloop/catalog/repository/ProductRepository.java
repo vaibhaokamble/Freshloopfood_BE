@@ -1,25 +1,21 @@
 package com.freshloop.catalog.repository;
 
 import com.freshloop.catalog.entity.Product;
-
 import java.util.Optional;
-import org.springframework.data.repository.Repository;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.data.repository.Repository;
 
-public interface ProductRepository extends Repository<Product, Long> {
+public interface ProductRepository extends Repository<Product, UUID> {
     Product save(Product product);
-    Optional<Product> findByStoreIdAndId(long storeId, long productId);
+    Product saveAndFlush(Product product);
+    Optional<Product> findByStoreIdAndId(UUID storeId, UUID productId);
 
-    @Query("""
-            SELECT product FROM Product product
-            WHERE product.storeId = :storeId
-              AND (:active IS NULL OR product.active = :active)
-              AND (locate(lower(:searchText), lower(product.name)) > 0
-                   OR locate(lower(:searchText), lower(product.stockKeepingUnit)) > 0)
-            """)
-    Page<Product> searchProducts(@Param("storeId") long storeId,
-            @Param("searchText") String searchText, @Param("active") Boolean active, Pageable pageable);
+    Page<Product> findByStoreIdAndNameContainingIgnoreCaseOrStoreIdAndStockKeepingUnitContainingIgnoreCase(
+            UUID nameStoreId, String name, UUID stockKeepingUnitStoreId, String stockKeepingUnit, Pageable pageable);
+
+    Page<Product> findByStoreIdAndActiveAndNameContainingIgnoreCaseOrStoreIdAndActiveAndStockKeepingUnitContainingIgnoreCase(
+            UUID nameStoreId, boolean nameActive, String name,
+            UUID stockKeepingUnitStoreId, boolean stockKeepingUnitActive, String stockKeepingUnit, Pageable pageable);
 }
