@@ -2,6 +2,13 @@ package com.freshloop.catalog.controller;
 
 import lombok.RequiredArgsConstructor;
 import com.freshloop.catalog.request.CreateProductRequest;
+import com.freshloop.catalog.request.UpdateProductRequest;
+import com.freshloop.shared.error.ApiException;
+import jakarta.validation.Validator;
+import jakarta.validation.ConstraintViolationException;
+import java.util.Map;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
 import com.freshloop.catalog.response.ProductResponse;
 import com.freshloop.catalog.service.ProductService;
 import com.freshloop.shared.response.ApiResponse;
@@ -12,6 +19,8 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,6 +34,8 @@ import com.freshloop.catalog.response.ProductPageResponse;
 @RequiredArgsConstructor
 public class ProductController {
     private final ProductService productService;
+    private final ObjectMapper objectMapper;
+    private final Validator validator;
 
     @PostMapping
     public ResponseEntity<ApiResponse<ProductResponse>> createProduct(
@@ -51,5 +62,29 @@ public class ProductController {
         var productResponse = productService.getProduct(productId);
         return ResponseEntity.ok(new ApiResponse<>(HttpStatus.OK.value(),
                 "Product retrieved successfully.", productResponse));
+    }
+
+    @PatchMapping("/{productId}")
+    public ResponseEntity<ApiResponse<ProductResponse>> updateProduct(@PathVariable UUID productId,
+            @RequestBody Map<String, Object> productUpdateFields) {
+        if (productUpdateFields == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "A product update object is required.");
+        }
+        UpdateProductRequest updateProductRequest;
+        try {
+            updateProductRequest = objectMapper.convertValue(productUpdateFields, UpdateProductRequest.class);
+        } catch (JacksonException | IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Check product field names and value types.");
+        }
+        var violations = validator.validate(updateProductRequest);
+        if (!violations.isEmpty()) throw new ConstraintViolationException(violations);
+        var productResponse = productService.updateProduct(productId, updateProductRequest, productUpdateFields.keySet());
+        return ResponseEntity.ok(new ApiResponse<>(200, "Product updated successfully.", productResponse));
+    }
+
+    @DeleteMapping("/{productId}")
+    public ResponseEntity<ApiResponse<Void>> deleteProduct(@PathVariable UUID productId, @RequestParam long version) {
+        productService.deleteProduct(productId, version);
+        return ResponseEntity.ok(new ApiResponse<>(200, "Product deleted successfully.", null));
     }
 }

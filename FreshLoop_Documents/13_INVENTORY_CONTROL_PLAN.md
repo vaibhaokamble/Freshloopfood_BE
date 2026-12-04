@@ -1,0 +1,12 @@
+# Inventory inspection and control plan
+
+The owner requested the next complete feature and approved inventory documentation updates. Implement the existing FRD REQ-04 and UX inventory workflow using the modular monolith, UUIDs, Lombok, descriptive names, ApiResponse and derived repositories. Security remains deferred, and visible UUIDs remain hidden in React details. No automatic commit.
+
+- [x] Write and run failing PostgreSQL HTTP tests for block/unblock, reason/version validation, retained balances/movements, audit history, no-op/stale updates, expiry eligibility, filters, concurrent reviews and rollback.
+- [x] Add PATCH /batches/{batchId}/status with status, reason and version. Lock the development actor then product, load the batch after locking, check version, change status, audit before/after status and trimmed reason, and increase inventory revision atomically. Identical status with current version is a no-op. Status never changes quantity or inserts a stock movement.
+- [x] Extend GET /batches with status alongside productId/includeEmpty/page/size. Use two additional derived methods rather than handcrafted queries or in-memory pagination. Invalid status fails with 400. Eligibility remains derived on read; eligibility/date filters are a later enhancement.
+- [x] Add scoped paginated GET /batches/{batchId}/status-changes for review history. Keep movement history separate from status reviews.
+- [x] Add Inventory navigation and screen, product/status/empty filters, status labels, required review reason, confirmation, stale-version feedback and audit history in batch details. Reuse the same controls from receiving. Preserve the charcoal/ivory/copper palette and internal UUIDs.
+- [x] Verify the complete backend suite before connecting React. Then verify the production build and browser block/unblock/filter/history flows, mobile layout and version conflict. Update README/API/UX/progress with actual results, clean temporary QA scripts and leave changes uncommitted.
+
+The backend is authoritative. Unblocking an expired or inactive-product batch changes its review status but does not restore eligibility. Network uncertainty or a stale version requires rereading/reviewing current state before submitting again. Audit failure rolls back status/version/revision together. Same-version simultaneous reviews produce one success and one conflict. The development actor lock currently serializes local stock writes; retain the established actor -> product -> store lock order.

@@ -1,5 +1,132 @@
 # FreshLoop backend
 
+## Waste: record actual disposal
+
+Restart the backend to apply V007, then open **Waste**. Choose a product and a batch with physical stock, enter the disposed quantity and reason, review the cost basis and confirm that disposal actually happened. Expired, blocked and inactive-product stock can be disposed of. EXPIRED requires the batch's expiry date to have been reached in the store timezone; OTHER requires a note. Historical waste events cannot be edited or deleted.
+
+Postman sequence (base `http://localhost:8080/api/v1`):
+
+1. Read `/batches?includeEmpty=false` and copy a batch UUID with positive physical stock.
+2. Send `POST /waste` with `Content-Type: application/json` and `Idempotency-Key: postman-waste-001`:
+
+   ```json
+   {"batchId":"<batch UUID>","quantity":2,"reason":"DAMAGED","note":"Packaging damaged during handling"}
+   ```
+
+3. Expect **201 Created**, `Location: /api/v1/waste/<waste UUID>` and `{status:201,message,data}`. `data` contains captured product/batch facts, quantity/reason/note, `unitCost`, `totalCost`, timestamp and actor. Two units at batch cost 22.00 produce totalCost `44.00` and reduce five physical units to three.
+4. Retry the same key/body after an uncertain response: the original 201 returns with `Idempotency-Replayed: true` and no additional deduction. Use a new key only for a new disposal. A changed body with a completed key returns 409 IDEMPOTENCY_CONFLICT.
+5. Read `/waste/<waste UUID>` and `/waste?productId=<product UUID>&from=2026-12-04&to=2026-12-04&page=0&size=20`. Replace illustrative dates with the store business date. Dates are inclusive, at most 366 days; default range is the previous 30 days through today. Page size is capped at 100. Inventory history shows **Stock disposed** with a negative quantity.
+
+Trace `WasteController -> CreateWasteRequest -> WasteService -> derived repositories`. Server cost snapshots use exact decimals, including zero-cost stock. Physical balance, waste event, movement, audit, revision and saved retry response commit together under the existing lock order. A quantity exceeding current physical stock returns 409 INSUFFICIENT_STOCK without partial changes. Pending retries stay in React memory; recover them before leaving or forcing a reload. See [the waste plan](FreshLoop_Documents/15_WASTE_IMPLEMENTATION_PLAN.md) for scope and [verification](FreshLoop_Documents/11_VERIFICATION_RECORD.md) for executed results.
+
+## Sales: record, inspect and retry
+
+Sales is implemented end to end. Restart the backend to apply Flyway V006, then open **Sales** in React. Choose an active product, enter whole units, review and confirm. The server captures the current price and product name/SKU/unit, then deducts ACTIVE positive batches whose expiry is strictly after the store business date. Allocation order is expiry, received date, then UUID. Confirmed sales are immutable; there are no edit/delete routes.
+
+Postman walkthrough (base URL `http://localhost:8080/api/v1`):
+
+1. Create a product and supplier, then receive stock using the receiving walkthrough below. Copy the product UUID from `data.id`.
+2. Send `GET /sales/availability?productId=<product UUID>`. `data.saleableQuantity` is informational and does not reserve stock.
+3. Send `POST /sales` with `Content-Type: application/json` and `Idempotency-Key: postman-sale-001`:
+
+   ```json
+   {"productId":"<product UUID>","quantity":50}
+   ```
+
+4. Expect **201 Created**, `Location: /api/v1/sales/<sale UUID>` and `{ "status": 201, "message": "Sale recorded successfully.", "data": ... }`. Data contains captured product fields, quantity, `unitPrice`, `total`, ordered batch allocations, timestamp and actor label. With price 30.00 and eligible batches of 40 and 35, selling 50 returns total `1500.00` and allocations 40 + 10.
+5. Repeat the identical body and key: the original response returns with `Idempotency-Replayed: true`, without another deduction. Use a new key for a new sale. After a lost response, preserve the original key/body until recovered; changing the body for a committed key returns 409 `IDEMPOTENCY_CONFLICT`.
+6. Send `GET /sales/<sale UUID>` and `GET /sales?productId=<product UUID>&from=2026-12-04&to=2026-12-04&page=0&size=20`. Replace illustrative dates with the store business date from `/receipts/context`. Dates are inclusive in the store timezone, range at most 366 days, size capped at 100, newest first. Without dates the range is the previous 30 days through today.
+7. Open Inventory with **Include empty batches** when necessary. Stock history shows negative **Stock sold** movements alongside positive receipts. Insufficient eligible stock returns 409 `INSUFFICIENT_STOCK` without partial deductions.
+
+Trace `SaleController -> CreateSaleRequest -> SaleService -> derived repositories`. The actor -> product -> store lock order coordinates sales with receiving and batch reviews. Sale, allocations, deductions, movements, audit, inventory revision and saved retry response commit together. Price/availability previews can change before confirmation; the saved response is authoritative. Quantities are 1..1,000,000, and total must fit NUMERIC(14,2).
+
+Verification: all **40 backend tests passed**, including 13 sales tests; the frontend production build and connected browser checks passed. Run `.\mvnw.cmd -Dtest=SaleControllerIntegrationTest test` with a dedicated test database, or `.\mvnw.cmd clean verify` for the full suite. See [sales implementation plan](FreshLoop_Documents/14_SALES_IMPLEMENTATION_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md). Security remains deferred and changes are uncommitted.
+
+## Inventory inspection and batch availability
+
+Inventory lists physical stock separately from sale eligibility. GET `/api/v1/batches?productId=<UUID>&status=BLOCKED&includeEmpty=true&page=0&size=20` supports optional productId and status (ACTIVE/BLOCKED), plus includeEmpty, page and size. Omit status to include both review states. Positive physical quantities are shown by default, including expired or blocked stock. Ordering is expiry date, received date and UUID. Eligibility labels are computed from product activity, review status, expiry and quantity; eligibility/date query filters remain a later enhancement.
+
+1. GET `/api/v1/batches/{batchId}` and read the current data.version.
+2. PATCH `/api/v1/batches/{batchId}/status` with No Auth, Content-Type application/json and a required review reason:
+
+```json
+{"status":"BLOCKED","reason":"Packaging needs inspection","version":0}
+```
+
+Expect HTTP/status 200 and the updated batch under data. To unblock, read its latest version, send status="ACTIVE" and a new review reason. Reason is nonblank and at most 500 characters. Status changes preserve availableQuantity, receivedQuantity and all stock movements. An expired batch remains DATE_INELIGIBLE after unblocking; an inactive product remains ineligible. Same status with the current version is a no-op without a duplicate audit or revision increment. Stale versions return 409 VERSION_CONFLICT. After an uncertain response, reread the batch and review history before submitting again.
+
+3. GET `/api/v1/batches/{batchId}/status-changes?page=0&size=20` for newest-first status reviews, including previousStatus, status, reason, actorLabel and createdAt.
+4. GET `/api/v1/batches/{batchId}/movements` for the separate quantity ledger.
+
+Follow InventoryController -> UpdateBatchStatusRequest -> BatchStatusService. It locks the development actor, reads a batch reference projection, locks the product, then loads current batch state and checks version. Status/version, audit and inventory revision commit together; audit failure rolls them all back. No stock movement is inserted for a status review. The actor -> product -> store lock order matches receiving. Read paths use InventoryService and Spring Data derived repositories.
+
+Restart the updated backend so Flyway applies V005, the status-review history index. In React, open Inventory, choose filters, open a batch, select Block batch or Unblock batch, enter a reason and review the confirmation. Status reviews appear separately from stock history. UUIDs stay internal to the UI, and the actor remains Local development while security is deferred.
+
+Run `.\mvnw.cmd -Dtest=InventoryControllerIntegrationTest test` against a dedicated test database, or run the full suite using the setup below. See [the inventory plan](FreshLoop_Documents/13_INVENTORY_CONTROL_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md).
+
+## Product and supplier CRUD
+
+The catalog supports create, read, partial update and deletion of unused records. UUIDs identify every resource. Responses use ApiResponse with status, message and data. Spring Security remains deferred for local development.
+
+| Operation | Products | Suppliers | Success |
+| --- | --- | --- | --- |
+| Create | POST /api/v1/products | POST /api/v1/suppliers | 201 and Location |
+| List/search | GET /api/v1/products | GET /api/v1/suppliers | 200, page under data |
+| Read one | GET /api/v1/products/{productId} | GET /api/v1/suppliers/{supplierId} | 200, saved record |
+| Update supplied fields | PATCH /api/v1/products/{productId} | PATCH /api/v1/suppliers/{supplierId} | 200, updated record |
+| Delete unused record | DELETE /api/v1/products/{productId}?version=N | DELETE /api/v1/suppliers/{supplierId}?version=N | 200, message and data=null |
+
+Read the record first and use its current data.version. For example, PATCH a product with Content-Type application/json and this body, replacing version with the actual value:
+
+```json
+{"name":"Milk 500 ml","sellingPrice":"35.00","active":true,"version":0}
+```
+
+Omitted fields remain unchanged. SKU cannot change. Unit can change only before the first stock receipt. Explicit null cannot clear required product fields. Identical/version-only updates do not increment product version. Actual changes increment store inventory revision for future analysis freshness. A stale version returns 409 VERSION_CONFLICT; reread and review the latest record before changing it.
+
+Delete permanently removes an unused catalog entry. Missing/negative version returns 400; missing or other-store IDs return 404. Stock history blocks deletion with 409 PRODUCT_IN_USE or SUPPLIER_IN_USE. Use PATCH with active=false and the latest version instead. Deactivation preserves receipts, batches and ledger. React offers these operations from each catalog detail drawer, with explicit delete confirmation and an edit/deactivate option when history blocks deletion.
+
+Follow ProductController -> UpdateProductRequest -> ProductService -> ProductRepository. Supplied field names distinguish omission from null. The product row lock coordinates edits/deletion with receiving; the supplier deletion lock coordinates with receiving's read lock. Version checks reject outdated screens and PostgreSQL foreign keys protect history. All repositories use derived methods.
+
+With a dedicated test database selected, run `.\mvnw.cmd -Dtest=CatalogMaintenanceIntegrationTest test`. See [the implementation plan](FreshLoop_Documents/12_CATALOG_MAINTENANCE_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md) for coverage and results.
+
+## Receive Stock module
+
+Receive Stock saves a delivery as one receipt, one batch, one positive stock movement, one audit event and one completed idempotency record. These writes, the product's first observation date and the store inventory revision commit together.
+
+Security is deferred. Migration V004 creates a disabled local-development account for each existing store. Receiving records its UUID and displays Local development as the actor. It has a disabled password and cannot be used for login. Authenticated actor resolution will replace this choice in the Spring Security feature.
+
+1. GET `/api/v1/receipts/context` to read the store timezone and business date.
+2. POST `/api/v1/receipts` with Content-Type application/json and an Idempotency-Key header. Generate one UUID for the submission and keep it when retrying.
+
+```json
+{
+  "productId": "<saved product UUID>",
+  "supplierId": "<saved supplier UUID>",
+  "batchCode": "MILK-A",
+  "quantity": 40,
+  "unitCost": "22.00",
+  "receivedOn": "<store business date, YYYY-MM-DD>",
+  "expiresOn": "<a date after the store business date>"
+}
+```
+
+The product and supplier must be active. Quantity is a JSON whole number from 1 through 1,000,000. Unit cost is a quoted nonnegative decimal with at most two decimal places. Received date cannot be in the future, and expiry must be after both the received date and the current store date. Batch code is unique for that product in the store.
+
+Expect HTTP 201 with receiptId, batchId, quantities, dates and actor information under data. Location points to GET /api/v1/receipts/{receiptId}. Replaying the same normalized payload and key returns the original 201 response with Idempotency-Replayed=true. A changed payload with the same key returns 409 IDEMPOTENCY_CONFLICT. A duplicate batch under a new key returns 409 DUPLICATE_BATCH.
+
+3. GET `/api/v1/batches?productId=<UUID>&page=0&size=20` to inspect physical stock in expiry/received-date/UUID order. Add includeEmpty=true to include exhausted batches.
+4. GET `/api/v1/batches/{batchId}` to inspect a batch and its current eligibility.
+5. GET `/api/v1/batches/{batchId}/movements` to inspect its append-only movement history.
+
+The receiving transaction first locks the development actor row so simultaneous retry checks for that actor cannot both create a receipt. It then locks the product for stock operations and reads the supplier with a shared lock. The store row is locked last to increment its revision without losing a concurrent increment. All repositories use Spring Data derived methods.
+
+Follow ReceiptController -> ReceivingService -> repositories -> PostgreSQL. Read the createReceiptRequest validation, then trace the actor/key check, product lock, date rules, receipt/batch insert, movement and audit writes, and final response storage. The React confirmation uses the same payload and key after an uncertain network outcome.
+
+Restart the backend with the updated code and your development database selected so Flyway applies V004. Keep test runs on a separate disposable/test database. With its environment variables selected, run `.\mvnw.cmd -Dtest=ReceivingControllerIntegrationTest test` for the receiving checks or `.\mvnw.cmd clean verify` for the complete backend suite. Open Receive stock in React after the backend health endpoint returns UP. Use an existing active product and supplier; do not reuse a batch code for the same product.
+
+The immutable receipt response's availableQuantity is its initial received quantity, preserved for retries. Read batch detail for the current physical balance and eligibility. Receipt and sale ledger reconciliation and restart/retry/concurrency/rollback tests have been verified; waste deductions are a later feature. See [the verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md) for the executed checks and remaining limits.
+
 ## Direct Postman calls
 
 Successful product responses use `ApiResponse<T>`. Its status matches the HTTP status, message describes the outcome, and data contains the product DTO or page DTO.
@@ -132,6 +259,6 @@ Follow SupplierController -> SupplierService -> SupplierRepository -> PostgreSQL
 
 Run `.\mvnw.cmd -Dtest=SupplierControllerIntegrationTest test` with the test database selected. The test covers persistence after restart, case-insensitive search, pagination, optional fields, partial updates, stale versions, input validation and separation from another store.
 
-Next is the React catalog screen using product and supplier data.
+The React catalog and receiving screens now use product and supplier data from these APIs.
 
 See the [feature delivery plan](FreshLoop_Documents/08_30_DAY_DELIVERY_PLAN.md), [planning handbook](FreshLoop_Documents/00_START_HERE.md), and [open decisions](FreshLoop_Documents/10_REVIEW_AND_DECISION_LOG.md#open-decisions-and-dependencies).

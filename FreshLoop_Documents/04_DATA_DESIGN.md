@@ -57,6 +57,7 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 ### sale
 
 - id UUID PK; store_id UUID FK; product_id FK; quantity BIGINT > 0; unit_price NUMERIC(14,2) > 0.
+- Implemented V006 captures product_name VARCHAR(120), sku VARCHAR(40) and unit VARCHAR(30) so later catalog edits do not rewrite sale history. Quantity is bounded to 1..1,000,000. created_at is assigned from the injected server clock, also used for the store business-date cutoff.
 - total NUMERIC(14,2) > 0; created_by FK; created_at TIMESTAMPTZ.
 - All persisted sales are completed. Failed requests produce no sale row. CHECK(total = quantity * unit_price), with numeric-overflow validation before insertion.
 
@@ -64,6 +65,7 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 
 - id UUID PK; store_id UUID FK; sale_id FK; batch_id FK; quantity BIGINT > 0.
 - UNIQUE(store_id,sale_id,batch_id). A batch can be allocated by many sales over time.
+- Implemented allocation_order INTEGER > 0 preserves the confirmed FEFO sequence; UNIQUE(store_id,sale_id,allocation_order). The sale and batch references use composite store foreign keys.
 - Invariants sum(allocation.quantity for sale)=sale.quantity and batch.product_id=sale.product_id are enforced in the transaction and reconciliation tests. SQL CHECK constraints alone cannot enforce cross-row sums.
 
 ### waste_event
@@ -72,13 +74,13 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 - note VARCHAR(500) nullable except for OTHER; unit_cost_snapshot NUMERIC(14,2); total_cost NUMERIC(14,2).
 - created_by FK; created_at TIMESTAMPTZ. CHECK(total_cost=quantity*unit_cost_snapshot).
 - Unit cost is copied from the batch. Physical disposal is recorded only after a human confirms it happened.
+- V007 implements these fields plus product_id, product_name, sku, unit and batch_code snapshots. Quantity is bounded to 1..1,000,000; zero unit cost is permitted. OTHER requires a nonblank note. Cost/product facts remain readable after catalog changes. Waste history indexes cover store/time and store/product/time, with batch and actor foreign-key indexes.
 
 ### stock_movement
 
 - id UUID PK; store_id UUID FK; batch_id FK; delta BIGINT nonzero; type VARCHAR(16) RECEIPT, SALE, WASTE.
-- receipt_id FK nullable; sale_allocation_id FK nullable; waste_event_id FK nullable; actor_id FK; created_at.
-- Exactly one source FK is nonnull. Type must match that source. RECEIPT delta is positive; SALE and WASTE deltas are negative.
-- Add a unique constraint for each nonnull source reference to prevent two movements for the same event. PostgreSQL unique constraints permit multiple null entries.
+- Implemented through V007: receipt_id, sale_id and waste_event_id nullable UUID foreign keys; actor_id FK; created_at.
+- V007 enforces exactly one source: positive RECEIPT, negative SALE or negative WASTE. Sale uses UNIQUE(store_id,sale_id,batch_id) where sale_id is nonnull. Waste uses UNIQUE(store_id,waste_event_id) where waste_event_id is nonnull. Receipt uniqueness is retained. Business events and signed movements agree through transactions and reconciliation tests.
 - Keep this table append-only at application level. No public update/delete routes. Reconciliation checks that batch.available_quantity equals sum(delta).
 
 ### analysis_run
@@ -107,9 +109,9 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 
 ### audit_event and idempotency_record
 
-- audit_event includes id, store_id, actor_id nullable for system, action VARCHAR(80), entity_type VARCHAR(40), entity_id BIGINT, before_json JSONB nullable, after_json JSONB nullable, reason nullable, created_at, correlation_id.
+- audit_event includes id, store_id, actor_id nullable for system, action VARCHAR(80), entity_type VARCHAR(40), entity_id UUID, before_json JSONB nullable, after_json JSONB nullable, reason nullable, created_at, correlation_id.
 - Audit payloads explicitly select allowed business fields. Exclude passwords, tokens, session identifiers, and unnecessary contact data.
-- idempotency_record includes id, store_id, user_id, operation VARCHAR(40), request_key VARCHAR(128), payload_hash CHAR(64), resource_id BIGINT nullable during transaction, response_status INTEGER nullable, response_json JSONB nullable, created_at.
+- idempotency_record includes id, store_id, user_id, operation VARCHAR(40), request_key VARCHAR(128), payload_hash CHAR(64), resource_id UUID, response_status INTEGER, response_json JSONB, created_at. The implemented schema requires the completed response fields; no unfinished reservation is persisted.
 - UNIQUE(store_id,user_id,operation,request_key). A committed row must contain a resource reference and complete response. Unfinished reservation rows never commit.
 
 ## Query indexes
@@ -125,7 +127,15 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 
 ## Migration sequence and data lifecycle
 
-V001 creates store, users, product, supplier, and reference constraints. V002 initializes the single development store if none exists. V003 converts existing primary and foreign keys to UUIDs while preserving relationships. V004 is planned to create receipt, batch, stock movement, audit, and idempotency infrastructure. V005 adds sale, allocation, waste, and source constraints. V006 adds analysis, alerts, and reviews. V007 adds measured query indexes and configuration defaults. Future migration numbers follow the applied migrations.
+The implemented V005 adds audit_entity_history on audit_event(store_id, entity_type, entity_id, created_at DESC, id DESC) for scoped status-review pages. Batch reviews reuse V004's status/version and audit JSONB infrastructure; they do not alter quantity or create movements. Audit after_json stores previousStatus, status, reason, version and availableQuantity, with entity_type INVENTORY_BATCH and action BLOCK_BATCH/UNBLOCK_BATCH.
+
+V006 creates sale and sale_allocation with immutable catalog/price snapshots and indexes for store/product history and foreign-key access. It extends the movement source constraint to negative SALE entries without rewriting receipts. RECORD_SALE audit and idempotency reuse V004. Actor -> product -> store locking matches receiving/reviews; all deductions, allocations, ledger entries, audit, revision and saved retry response commit atomically.
+
+V007 adds waste_event and its negative movement source. RECORD_WASTE audit and retry records reuse V004. Mutable batch state is read after the product lock; disposal, deduction, movement, audit, revision and completed retry response commit together. Future analysis/alert migrations follow V007. Applied migrations are never overwritten.
+
+V001 creates store, users, product, supplier and reference constraints. V002 initializes the development store. V003 converts existing identifiers to UUIDs while preserving relationships. V004 creates receiving, batch, movement, audit and idempotency infrastructure and disabled development actors. V005 adds the audit entity-history index. V006 implements sale/allocation and negative sale movements. Future migrations add waste, then analysis/alerts/reviews and measured indexes, using versions after V006.
+
+V004 uses UUIDs for audit entity_id and idempotency resource_id. Its audit records contain the safe receipt response as after_json. A committed idempotency row always has resource_id, response_status and response_json. There are no persisted unfinished reservations. The actor row lock protects reservation/check concurrency while security is deferred.
 
 Use Flyway as the schema authority and Hibernate validation rather than runtime auto-alter. Keep demo seed data separate from production migrations. Never overwrite an applied migration. Run migration and workflow tests on a new database and on the previous release snapshot. Back up before upgrades. Roll forward with a corrective migration where possible.
 

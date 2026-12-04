@@ -2,7 +2,7 @@
 
 ## Current development state
 
-The owner deferred Spring Security on 4 December 2026. The implemented product routes currently accept unauthenticated calls and use the oldest store (ordered by creation time, then UUID). Login, roles, session cookies and CSRF requirements below describe the planned secured release. The README documents the current Postman workflow.
+The owner deferred Spring Security on 4 December 2026. Implemented catalog, receiving, inventory, sales and waste routes accept unauthenticated calls and use the oldest store (ordered by creation time, then UUID). Login, roles, session cookies and CSRF requirements below describe the planned secured release. Analysis, risk, alerts and dashboard remain planned. The README documents the current Postman workflow.
 
 ## Conventions
 
@@ -24,20 +24,27 @@ Protected calls use the session cookie. All writes, including login/logout, incl
 | POST /products | Create catalog item | ADMIN | 201 |
 | GET /products/{id} | Product detail | All roles | 200 |
 | PATCH /products/{id} | Edit name/price/active with version | ADMIN | 200 |
+| DELETE /products/{id}?version=N | Delete unused product | ADMIN | 200 |
 | GET /suppliers | Search/paginate suppliers | All roles | 200 |
 | POST /suppliers | Create supplier | ADMIN | 201 |
+| GET /suppliers/{id} | Supplier detail | ADMIN/MANAGER | 200 |
 | PATCH /suppliers/{id} | Edit contact/active with version | ADMIN | 200 |
+| DELETE /suppliers/{id}?version=N | Delete unused supplier | ADMIN | 200 |
 | POST /receipts | Receive one batch | ADMIN/MANAGER | 201 |
+| GET /receipts/context | Store timezone, business date and actor label | ADMIN/MANAGER | 200 |
 | GET /receipts/{id} | Read saved receipt | ADMIN/MANAGER | 200 |
 | GET /batches | Filter inventory | All roles | 200 |
 | GET /batches/{id} | Batch detail | All roles | 200 |
 | PATCH /batches/{id}/status | Block/unblock with reason | ADMIN/MANAGER | 200 |
+| GET /batches/{id}/status-changes | Paginated status review history | ADMIN/MANAGER | 200 |
 | GET /batches/{id}/movements | Append-only history | ADMIN/MANAGER | 200 |
 | POST /sales | Single-product FEFO sale | All roles | 201 |
+| GET /sales/availability?productId=UUID | Informational eligible quantity and current price | All roles | 200 |
 | GET /sales | Store sale history | All roles | 200 |
 | GET /sales/{id} | Sale with allocations | All roles | 200 |
 | POST /waste | Record actual disposal | ADMIN/MANAGER | 201 |
 | GET /waste | Waste history | ADMIN/MANAGER | 200 |
+| GET /waste/{id} | Immutable disposal and captured cost | ADMIN/MANAGER | 200 |
 | POST /analysis-runs | Run current analysis synchronously | ADMIN/MANAGER | 201 |
 | GET /analysis-runs/latest | Latest run and freshness | ADMIN/MANAGER | 200 |
 | GET /risk | Latest complete snapshot page | ADMIN/MANAGER | 200 |
@@ -51,6 +58,8 @@ Protected calls use the session cookie. All writes, including login/logout, incl
 Only GET requests are safe to prefetch. Creation responses include a Location header for their resource where a detail route exists. Analysis creation returns its result inline. Idempotent replays return the original status and response plus Idempotency-Replayed: true. Analysis runs use a store execution lock and a fresh generation per successful request. They do not require the write-operation idempotency key.
 
 ## Listing and filtering
+
+Implemented inventory filters are productId, status=ACTIVE/BLOCKED, includeEmpty, page and size. Status is the manual review state, distinct from computed eligibility. Unknown status returns 400; page size is capped at 100. Eligibility and expiresBefore filters in the planned full contract below are not implemented in this increment. Physical quantities and page totals are filtered in PostgreSQL through derived methods, not after pagination.
 
 Use page=0, size=20, with size capped at 100. Product and supplier q filters have a 100-character limit. Product supports active=true/false. Batches support productId, status, eligibility, expiresBefore, and includeEmpty. Default batch listing includes positive physical quantities and indicates eligibility. FEFO ordering is expiry, receipt date, ID. Sales and waste support from and to business dates, inclusive, with a maximum range of 366 days. Convert the inclusive end date into the next local midnight instant. Invalid ranges return 400.
 
@@ -72,6 +81,10 @@ GET /auth/csrf returns {"headerName":"X-CSRF-TOKEN","token":"<runtime token>"}. 
 
 ## Product and supplier payloads
 
+Catalog maintenance is implemented. Product PATCH also accepts unit before the first receipt, plus name, sellingPrice, active and required version. Omitted fields remain unchanged; explicit null for required fields is invalid. Unit changes after receiving return 409 UNIT_LOCKED, while unchanged unit is accepted. SKU is immutable. Actual product changes increment inventory revision; identical/version-only updates preserve product version.
+
+DELETE /products/{id}?version=N and DELETE /suppliers/{id}?version=N require a nonnegative version from the latest record. Unused deletion returns ApiResponse with status=200, a descriptive message and data=null. Unknown/other-store IDs return 404, stale versions return 409 VERSION_CONFLICT, and references return 409 PRODUCT_IN_USE or SUPPLIER_IN_USE. Referenced records must be deactivated with PATCH. Row locks and foreign keys coordinate deletion with receiving. Supplier POST returns Location for its implemented GET /suppliers/{id} detail route. These routes remain unauthenticated while security is deferred.
+
 ```json
 {
   "sku": "MILK-500",
@@ -81,13 +94,19 @@ GET /auth/csrf returns {"headerName":"X-CSRF-TOKEN","token":"<runtime token>"}. 
 }
 ```
 
-Product response adds id, active, observationStartDate, version, createdAt, and updatedAt. PATCH accepts name, sellingPrice, active, and required version. Unknown or immutable fields return 400. Supplier creation accepts name and optional contactName, email, and phone. Supplier response adds id, active, version, and timestamps. CLERK list responses include only id, name, and active; contact fields are restricted to ADMIN/MANAGER in the secured release. Supplier patch accepts editable fields and required version.
+Product response adds id, active, observationStartDate, version, createdAt, and updatedAt. PATCH accepts name, unit, sellingPrice, active, and required version, with the unit/history rules above. Unknown or immutable fields return 400. Supplier creation accepts name and optional contactName, email, and phone. Supplier response adds id, active, version, and timestamps. CLERK list responses include only id, name, and active; contact fields are restricted to ADMIN/MANAGER in the secured release. Supplier patch accepts editable fields and required version.
 
 The implemented development supplier APIs are POST /suppliers, GET /suppliers and PATCH /suppliers/{supplierId}. They currently accept unauthenticated calls while security is deferred, and expose contact details. Supplier success responses use ApiResponse with status, message and data. POST returns 201. Listing and PATCH return 200. Names need not be unique. List search matches name ignoring case, with sort=name or createdAt and a UUID tie-breaker.
 
 PATCH preserves omitted fields. Explicit null clears contactName, email or phone. Supplied name must be nonblank, supplied active must be a boolean, and version must be a nonnegative integer. Invalid or unknown fields return 400. A stale or concurrently changed version returns 409 VERSION_CONFLICT. Unknown and other-store supplier IDs return 404. Changes increment the version and refresh updatedAt. Deactivation retains the supplier row.
 
 ## Receipt payload and response
+
+The receiving routes are implemented for local unauthenticated development. GET /receipts/context returns timezone, businessDate and actorLabel. POST /receipts requires Idempotency-Key and returns ApiResponse with HTTP/status 201 and message="Stock received successfully.". GET /receipts/{receiptId}, GET /batches, GET /batches/{batchId} and GET /batches/{batchId}/movements return wrapped 200 responses.
+
+The receipt records a disabled local-development actor until session authentication is restored. Actor labels are explicit. Receipt availableQuantity describes initial receipt quantity; use batch detail for current balance. Batch listing supports productId, status, includeEmpty, page and size, ordered by expiresOn, receivedOn and UUID. Block/unblock and paginated status reviews are implemented. Eligibility/date query filters remain a later enhancement.
+
+Key scope is store, actor, operation and key. Keys accept 1 to 128 letters, digits, dots, underscores, colons and hyphens. Batch code is trimmed, unit cost is normalized to two decimals, and the typed payload is hashed before retry comparison. Replays retain the original response and Location and set Idempotency-Replayed=true, including when the batch has since expired or the supplier is inactive. Known failed operations can be corrected and submitted as a new intent. Unknown network outcomes must retry the same key and payload.
 
 ```json
 {
@@ -101,9 +120,17 @@ PATCH preserves omitted fields. Explicit null clears contactName, email or phone
 }
 ```
 
-The dates are illustrative. Test fixtures use an injected 3 December store date. A real request must satisfy current-date rules. Response adds receiptId, batchId, availableQuantity, createdAt, and createdBy. Batch detail exposes product identity, receipt identity, dates, quantities, unit cost, status, eligibility, and version. Cost fields in batch DTOs are omitted for CLERK responses.
+The dates are illustrative. Receiving integration fixtures inject 4 December 2026 at 19:30 UTC, which is 5 December in Asia/Kolkata. Read /receipts/context for a real request's business date. Response adds receiptId, batchId, availableQuantity, createdAt, createdBy and actorLabel. Batch detail exposes product identity, receipt identity, dates, quantities, unit cost, status, eligibility and version. Cost restrictions by CLERK role are planned for the secured release; current development responses include costs.
 
 ## Sale payload and allocation
+
+Implemented with ApiResponse envelopes: POST returns HTTP/status 201, message="Sale recorded successfully.", Location and Idempotency-Replayed=false. GET detail/history/availability return HTTP/status 200 with descriptive messages and data. The response example below is the object inside data. UUIDs remain API fields but are hidden in React detail screens.
+
+POST requires Idempotency-Key using the receipt header format. Scope is store, actor, RECORD_SALE and key. Matching key/payload replays the original 201 response before checking current price, activity or expiry; mismatched payload returns 409 IDEMPOTENCY_CONFLICT. Unknown fields (including client price) and noninteger/invalid quantities return 400. Inactive products return 409 PRODUCT_INACTIVE. Insufficient stock returns 409 INSUFFICIENT_STOCK with no partial writes. The server captures price and product name/SKU/unit and bounds total to 999999999999.99. No sale edit/delete routes exist.
+
+GET /sales/availability?productId=UUID returns productId, productName, unit, unitPrice, saleableQuantity, businessDate, timezone and observedAt. It is not a reservation. Only ACTIVE positive batches expiring strictly after the store business date qualify; supplier activity does not invalidate existing stock. Allocation sorts by expiresOn, receivedOn and UUID. Product row locking serializes stock changes with receiving and reviews.
+
+GET /sales accepts optional productId, from, to, page (default 0), size (default 20, capped 100). Both dates are inclusive store-local business dates; range is at most 366 days, calendar years 1..9999. Without to use today, without from use to minus 30 days. Invalid dates/pages return 400. Order is createdAt DESC then UUID DESC. History data has items/page/size/totalElements/totalPages. Items have captured sale fields and actor metadata; GET /sales/{saleId} additionally returns ordered allocations. Unknown/other-store detail and availability IDs return 404. History never exposes another store's sales.
 
 ```json
 {"productId":"00000000-0000-4000-8000-000000000010","quantity":50}
@@ -113,6 +140,9 @@ The dates are illustrative. Test fixtures use an injected 3 December store date.
 {
   "id":"00000000-0000-4000-8000-000000000081",
   "productId":"00000000-0000-4000-8000-000000000010",
+  "productName":"Milk 500 ml",
+  "sku":"MILK-500",
+  "unit":"packet",
   "quantity": 50,
   "unitPrice": "30.00",
   "total": "1500.00",
@@ -120,13 +150,23 @@ The dates are illustrative. Test fixtures use an injected 3 December store date.
     {"batchId":"00000000-0000-4000-8000-000000000021","batchCode":"MILK-A","quantity":40},
     {"batchId":"00000000-0000-4000-8000-000000000022","batchCode":"MILK-B","quantity":10}
   ],
-  "createdAt":"2026-12-03T05:00:00Z"
+  "createdAt":"2026-12-03T05:00:00Z",
+  "createdBy":"00000000-0000-4000-8000-000000000001",
+  "actorLabel":"Local development"
 }
 ```
 
 The client displays the server allocation as the confirmed result. Any preview is informational because other sales may occur before submission. Disable repeated submission while in flight and reuse the same key after an uncertain network result. On a known failed request the user can correct data and create a new submission intent/key.
 
 ## Waste, status, review, and settings writes
+
+Waste implementation: POST /waste requires the same Idempotency-Key format as receiving/sales and body `{batchId,quantity,reason,note}`. Quantity is a JSON integer 1..1,000,000; reason is EXPIRED, DAMAGED, SPOILED or OTHER. Note is optional (max 500 characters), stripped and normalized to null when blank; OTHER requires a nonblank note. EXPIRED requires expiry on/before the current store business date. Other reasons can dispose of any positive physical balance, including blocked/expired batches or inactive products. Supplier activity does not restrict disposal.
+
+POST returns ApiResponse with HTTP/status 201, Location `/api/v1/waste/{id}` and Idempotency-Replayed. Data fields are id, batchId, productId, productName, sku, unit, batchCode, quantity, reason, note, unitCost, totalCost, createdAt, createdBy and actorLabel. Product/batch facts and cost are server snapshots. Cost may be zero; total must fit NUMERIC(14,2). GET /waste/{id} returns wrapped 200 immutable detail. There are no waste edit/delete routes.
+
+GET /waste supports productId, inclusive store-local from/to, page and size using the sales defaults/range/year validation and newest-first ordering. Page data is items/page/size/totalElements/totalPages, with full detail fields in each row. Other-store or unknown detail/batch IDs return 404. Current balance shortage returns 409 INSUFFICIENT_STOCK. Key scope is store/actor/RECORD_WASTE/key; canonical matching retries replay before current balance/date checks, mismatches return 409 IDEMPOTENCY_CONFLICT. No partial disposal or committed unfinished retry reservation is allowed.
+
+Batch status PATCH and GET /batches/{id}/status-changes are implemented for current local development. PATCH validates ACTIVE/BLOCKED, reason (nonblank, <=500 characters) and nonnegative required version. It returns ApiResponse with status=200 and the updated BatchResponse. It changes neither quantities nor stock movements. Same status/current version is a no-op; stale version returns 409 VERSION_CONFLICT. Unblocking does not bypass expiry or product activity. Actual changes atomically update version/revision and save a trimmed reason with previousStatus/status in audit. Status history uses page/size, newest-first ordering and returns items/page/size/totalElements/totalPages under data. Unknown/other-store IDs return 404. No idempotency header is required: after network uncertainty, reread and review current state instead of blindly resubmitting an old version.
 
 - Waste accepts batchId, quantity, reason, note. Response adds id, captured unitCost, totalCost, createdAt, and createdBy. It requires an idempotency key.
 - Batch status accepts {"status":"BLOCKED","reason":"Packaging inspection","version":2}. Stale version returns 409 VERSION_CONFLICT. Product lock and version are both checked.
@@ -156,7 +196,7 @@ Dashboard response contains businessDate, timezone, activeProducts, saleableBatc
 - 401 AUTHENTICATION_REQUIRED or AUTHENTICATION_FAILED.
 - 403 FORBIDDEN for a role denial or CSRF_INVALID for a missing/invalid token.
 - 404 NOT_FOUND for an inaccessible or missing scoped resource.
-- 409 DUPLICATE_SKU, DUPLICATE_BATCH, INSUFFICIENT_STOCK, PRODUCT_INACTIVE, VERSION_CONFLICT, INVALID_TRANSITION, IDEMPOTENCY_CONFLICT, INVENTORY_BUSY, or ANALYSIS_RUNNING.
+- 409 DUPLICATE_SKU, DUPLICATE_BATCH, INSUFFICIENT_STOCK, PRODUCT_INACTIVE, SUPPLIER_INACTIVE, PRODUCT_IN_USE, SUPPLIER_IN_USE, UNIT_LOCKED, VERSION_CONFLICT, INVALID_TRANSITION, IDEMPOTENCY_CONFLICT, INVENTORY_BUSY, or ANALYSIS_RUNNING.
 - 429 RATE_LIMITED for login throttling.
 - 500 INTERNAL_ERROR or ANALYSIS_FAILED for unexpected failures. Display a safe message and correlation ID.
 - 503 DATABASE_UNAVAILABLE when readiness has failed and a request cannot be served.

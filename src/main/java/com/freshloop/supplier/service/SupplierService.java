@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -86,5 +87,29 @@ public class SupplierService {
             supplier.setActive(updateSupplierRequest.active());
         }
         return SupplierResponse.from(supplierRepository.saveAndFlush(supplier));
+    }
+
+    @Transactional(readOnly = true)
+    public SupplierResponse getSupplier(UUID supplierId) {
+        return supplierRepository.findByStoreIdAndId(storeService.getStoreId(), supplierId)
+                .map(SupplierResponse::from)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Supplier not found."));
+    }
+
+    @Transactional
+    public void deleteSupplier(UUID supplierId, long version) {
+        if (version < 0) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Version must be nonnegative.");
+        var supplier = supplierRepository.findSupplierByIdAndStoreId(supplierId, storeService.getStoreId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Supplier not found."));
+        if (supplier.getVersion() != version) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT", "Supplier changed. Reload it before making changes.");
+        }
+        try {
+            supplierRepository.delete(supplier);
+            supplierRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            throw new ApiException(HttpStatus.CONFLICT, "SUPPLIER_IN_USE",
+                    "This supplier has saved history and cannot be deleted. Deactivate it instead.");
+        }
     }
 }

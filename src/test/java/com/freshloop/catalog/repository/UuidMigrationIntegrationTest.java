@@ -40,6 +40,7 @@ class UuidMigrationIntegrationTest {
                             FROM store JOIN product ON product.store_id = store.id
                             JOIN app_user ON app_user.store_id = store.id
                             JOIN supplier ON supplier.store_id = store.id
+                            WHERE app_user.username = 'legacy'
                             """)) {
                 assertThat(rows.next()).isTrue();
                 for (int column = 1; column <= 4; column++) {

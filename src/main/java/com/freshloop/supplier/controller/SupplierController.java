@@ -11,11 +11,13 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
 import java.util.Map;
+import java.net.URI;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,7 +40,7 @@ public class SupplierController {
     public ResponseEntity<ApiResponse<SupplierResponse>> createSupplier(
             @Valid @RequestBody CreateSupplierRequest createSupplierRequest) {
         var supplierResponse = supplierService.createSupplier(createSupplierRequest);
-        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(
+        return ResponseEntity.created(URI.create("/api/v1/suppliers/" + supplierResponse.id())).body(new ApiResponse<>(
                 HttpStatus.CREATED.value(), "Supplier created successfully.", supplierResponse));
     }
 
@@ -73,5 +75,16 @@ public class SupplierController {
                 supplierId, updateSupplierRequest, supplierUpdateFields.keySet());
         return ResponseEntity.ok(new ApiResponse<>(HttpStatus.OK.value(),
                 "Supplier updated successfully.", supplierResponse));
+    }
+
+    @GetMapping("/{supplierId}")
+    public ResponseEntity<ApiResponse<SupplierResponse>> getSupplier(@PathVariable UUID supplierId) {
+        return ResponseEntity.ok(new ApiResponse<>(200, "Supplier retrieved successfully.", supplierService.getSupplier(supplierId)));
+    }
+
+    @DeleteMapping("/{supplierId}")
+    public ResponseEntity<ApiResponse<Void>> deleteSupplier(@PathVariable UUID supplierId, @RequestParam long version) {
+        supplierService.deleteSupplier(supplierId, version);
+        return ResponseEntity.ok(new ApiResponse<>(200, "Supplier deleted successfully.", null));
     }
 }

@@ -23,6 +23,8 @@ Use a fixed store clock, deterministic seed fixtures, and isolated test data. Pr
 
 ## Identity and catalog cases
 
+Catalog maintenance coverage in `CatalogMaintenanceIntegrationTest` passed six methods on 4 December 2026. It checks product partial updates, normalization, omitted/null/unknown fields, price validation, stale and unchanged versions, supplier detail/Location, unused deletion, mandatory deletion versions, history protection, unit locking, deactivation, store isolation, simultaneous edits and deletion racing receipts. Together with existing catalog, migration, supplier and receiving tests, the full suite passed 19 tests. Browser evidence covers catalog editing, delete confirmation/success, blocked deletion with deactivation and preserved stock. Permission tests remain deferred with security.
+
 - T01 login with valid account returns role/store and a working session. Wrong password produces a generic 401 and no session. Logout prevents further protected calls.
 - T02 a CLERK directly posts a receipt and waste request. Both return 403 and create zero rows.
 - T03 missing or invalid CSRF token fails a write with 403. Correct token succeeds. Login session rotation and token refresh work.
@@ -33,6 +35,14 @@ Use a fixed store clock, deterministic seed fixtures, and isolated test data. Pr
 
 ## Receiving and ledger cases
 
+`InventoryControllerIntegrationTest` adds eight passing methods for status control: block/unblock with unchanged quantities/one receipt movement, audit reasons, version conflict and no-op behavior, invalid requests, status/product/empty filters, expired unblock, concurrent reviews, audit-failure rollback and cross-store read/write/history rejection. These cover the status-control portion of T13 and extend T14 rollback coverage. The full backend suite passed 27 tests. Sale/waste arithmetic in T12 remains planned.
+
+Inventory browser checks passed for reason entry/confirmation, saved audit history, two-tab stale status conflict, reload after a deliberately lost committed response, product/status/empty filter controls, empty results, expired stock remaining ineligible and responsive widths 360/768/1280. The reason-field helper spacing was corrected and rechecked. These are manual UI checks, not an automated React test suite or the future full sale/waste journey.
+
+Implemented receiving coverage lives in `ReceivingControllerIntegrationTest`. All eight receiving tests passed against PostgreSQL on 4 December 2026 in the 13-test backend suite. They cover T08-T11, the receipt rollback portion of T14, ledger reconciliation after two deliveries and restart, inactive catalog records, malformed fields, store-local dates, cross-store rejection and concurrent requests. A real TCP HTTP case checks 201 Created, Location and identical replay responses/headers. The complete sale/waste reconciliation in T12 and blocking in T13 remain planned.
+
+Manual browser evidence covers delivery review/save, a response deliberately dropped after commit, same-key recovery with one movement, duplicate-batch validation retaining values, batch detail/history, page reload and 360/768/1280 responsive layouts. This is receiving-specific evidence, not the full receipt/sale/waste browser journey or automated React component coverage.
+
 - T08 receive quantity 40 with valid future expiry. Receipt, batch, +40 movement, audit, and revision increment all commit.
 - T09 zero/fractional quantity, future receipt date, expiry equal to today, expiry before receipt, and missing supplier each fail without writes.
 - T10 send identical receipt/key sequentially and concurrently. Both callers get the same resource and exactly one receipt/movement exists. Same key with changed quantity returns 409.
@@ -42,6 +52,8 @@ Use a fixed store clock, deterministic seed fixtures, and isolated test data. Pr
 - T14 inject failure after balance update but before movement completion. Transaction rollback restores all quantities and event counts.
 
 ## Sales and concurrency cases
+
+Executed on 4 December 2026: all 13 SaleControllerIntegrationTest methods passed in the 40-test backend suite. They verify FEFO splits and stable ties, eligible stock and store-midnight boundaries, immutable price/product snapshots after restart, no partial deduction on shortage, concurrent keys/replays, rollback on movement/audit failure, validation/overflow, scoped history and cross-store rejection. Unsupported extreme calendar years return 400 before date arithmetic. Browser checks verified split confirmation, two-tab shortage/correction, same-key recovery after a deliberately lost committed response, zero-stock feedback, product/empty history, saved detail without UUIDs, inventory signed ledger, reload persistence and responsive layouts. Five completed QA sales reconciled allocations and batch movement sums. See the verification record for exact evidence and limits. Automated React tests, load testing and the complete waste journey remain pending.
 
 - T15 sell 50 from A=40 and B=35, A earlier. Result is allocations 40 and 10, balances 0 and 25, total 1500.00 at 30.00.
 - T16 with 25 available, request 26. Return 409 and preserve sale count, allocation count, ledger, revision, and balance.
@@ -63,6 +75,8 @@ Use a fixed store clock, deterministic seed fixtures, and isolated test data. Pr
 - T29 change stock or selling price after analysis and verify STALE. Run analysis again and verify fresh revision. Fail mid-run and verify readers still see the previous complete generation.
 
 ## Alert and waste cases
+
+Waste verification on 4 December 2026: 14 integration methods passed in the 54-test backend suite. Actual API writes cover cost snapshots, negative ledger reconciliation, retries, concurrency with sales, rollback, validation, zero cost/overflow, history and store isolation. Connected browser checks passed for required OTHER notes, explicit disposal review, expired/blocked/inactive stock, lost-response recovery with navigation guard, detail/ledger links, history filters, actor labels, no visible UUIDs, reload persistence and responsive widths 360/768/1280. Three QA waste events reconciled their costs, movement links and balances. Alert cases below remain planned. See the verification record for executed evidence and limits.
 
 - T30 run analysis twice with unchanged conditions. One active-condition alert per batch/type remains. No duplicate open queue entries appear.
 - T31 acknowledge and resolve with note. Inventory is unchanged. The same persistent condition stays in the resolved episode. After clear and recurrence a new episode opens.

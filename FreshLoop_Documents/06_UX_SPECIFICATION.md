@@ -2,6 +2,8 @@
 
 ## Current React catalog implementation
 
+Detail screens display business identifiers and facts rather than technical UUIDs. Product detail shows SKU, price, unit, status and creation time. Supplier detail shows contact name, email, phone and status. Received-batch detail shows product/supplier names, physical and received quantities, dates, cost, eligibility and stock history; the batch code is the title. Product ID, Supplier ID and Receipt ID rows are removed. UUIDs stay in API payloads and React state for requests and links. The cleanup was checked against all 19 backend tests, direct detail APIs and desktop/mobile browser views on 4 December 2026.
+
 The frontend repository implements Products and Suppliers using React JavaScript and Vite. Products support search, status filters, sorting, pagination, creation and detail viewing. Suppliers support search, sorting, pagination, creation, editing, contact clearing and deactivation. Both screens use API data and display validation messages, loading, empty and backend-error states. Login and role-specific views remain deferred with Spring Security.
 
 The current design uses charcoal navigation (#292625), ivory surfaces (#fffdfa), copper actions (#a54d31), warm taupe secondary text (#71645b), compact tables and modal drawer forms. Shared CSS color variables cover all interactive states. DM Sans and Bricolage Grotesque provide the typography. The source is organized into app, features/products, features/suppliers and shared API, hooks and components.
@@ -30,17 +32,31 @@ Supplier list shows name, active status, and optional contact fields for ADMIN/M
 
 ## Screen 4 — Receive Stock
 
+Implemented on 4 December 2026 in features/inventory. The current screen includes delivery entry, a confirmation drawer, an expiry-ordered paginated batch list with a product filter, and batch detail with paginated stock history. Only active catalog options appear in the form. The backend supplies the store timezone and business date. Actor labels say Local development; role-based controls are deferred with security.
+
+An uncertain write freezes its original payload and UUID retry key. Closing the drawer keeps this intent in React memory and offers Retry submission; reloading or leaving the page does not persist unsent state. After a known validation conflict, Back to form preserves the values and allows correction. Success clears the form and refreshes server batches. Physical stock and eligibility have separate labels.
+
+Browser verification covered a 40-unit delivery, a 60-unit delivery with a lost success response and safe retry, duplicate batch feedback, batch movement history and persistence after page reload. The page was reviewed at 360, 768 and 1280 pixels with no horizontal document overflow. Inventory now adds review-status/empty-stock filters and block/unblock with reasons and review history; eligibility/date filters remain planned.
+
 Fields are active product selector, active supplier selector, batch code, quantity, unit cost, received date, and expiry date. Show the product's unit next to quantity. Supply clear date labels and the store timezone. Received date defaults to today. Expiry is deliberately entered, with no guessed default.
 
 Before confirmation, show product, batch, quantity, receipt date, and expiry date in a readable summary. While submitting show progress and disable the action. On success show a receipt confirmation with View Batch and Receive Another actions. On uncertain network failure keep the original idempotency key and provide Retry Submission. On known validation failure preserve input and allow correction.
 
 ## Screen 5 — Inventory and batch detail
 
+The Inventory screen is implemented with product and review-status filters, an Include empty batches control, expiry ordering, physical quantities and separate review status/eligibility columns. The same batch controls are available from receiving. Eligibility/date filter controls remain a later enhancement.
+
+Availability review requires a reason before confirmation. Explain that physical stock is unchanged and unblocking cannot override expiry or product activity. While saving, disable confirmation and dialog dismissal. Known version conflicts and uncertain network outcomes preserve the reason and require Reload latest batch before another review. Status reviews show who reviewed, time, transition and reason separately from quantity movements. Technical UUIDs remain hidden.
+
 Inventory rows show product, batch code, expiry date, physical quantity, eligibility, and status. Use text labels with any color. Default ordering follows FEFO, while expired/blocked entries remain identifiable. Filters cover product, eligibility, status, and include empty. Each row opens batch detail.
 
 Batch detail shows immutable receipt facts, balance, eligibility reason, and history. Managers can block or unblock with a required reason and view the movement ledger. Show the effect of blocking before confirmation. When the status version changed in another session, refresh the detail and ask the user to review current state.
 
 ## Screen 6 — Record Sale and sale history
+
+Implemented in `src/features/sales` with the existing charcoal/ivory/copper palette. Sales navigation loads active products, store timezone/date and current eligible stock with a Refresh action. Enter whole quantity, review the estimated total, then confirm. The saved server result shows captured price/total, product/SKU/unit, actor/time and ordered batch codes/quantities. UUIDs remain internal. Open saved details or a history row to inspect immutable confirmation.
+
+Known failures retain values and refresh availability for correction. Network/5xx uncertainty freezes the original payload/key and offers Retry same sale; closing the drawer retains a recovery banner. In-app navigation is guarded until recovery, and browser unload warns. Retry state is memory-only: forcing reload loses it. Price/availability previews do not reserve stock. History supports product and inclusive store-local date filters, empty/error/loading states, refresh and pagination. Inventory shows signed Stock sold movements after deductions. Browser verification covered split allocation, two-tab stale stock, lost-response recovery, filtering, hidden UUIDs, reload persistence and widths 360/768/1280. Security remains deferred; future role navigation above is not active.
 
 Select active product and positive quantity. Show current saleable quantity and current price as a dated view. Explain that final allocation is confirmed on submission. The result displays sale ID, quantity, captured unit price, total, and batch allocations. A stock conflict refreshes quantity and preserves the requested amount for correction. One row per allocation makes the FEFO result inspectable.
 
@@ -53,6 +69,8 @@ List batch, expiry, physical quantity, eligibility, potential surplus, exposure,
 Use Review and Acknowledge actions. Resolution requires a note. Review confirmation explains its actual effect, which is to record a manager decision. Stock-changing actions have separate confirmations. A new condition episode is visibly separate from prior reviewed episodes. Show empty, never-run, running, stale, low-history, and failed-analysis states explicitly.
 
 ## Screen 8 — Waste log
+
+The implemented Waste screen uses the shared charcoal/ivory/copper design. Entry offers batches with positive physical stock, including inactive-product and blocked/expired stock. Review explicitly confirms actual disposal and estimates captured cost; the saved server result is authoritative. OTHER requires a note and EXPIRED requires the expiry date to be reached. Known conflicts refresh physical stock and preserve values. Unknown outcomes freeze the original key/body, provide Retry same disposal and guard navigation until recovered. Pending recovery is memory-only. History has product/date filters, pagination and detail with business facts rather than visible UUIDs. Batch stock history labels negative waste movements Stock disposed.
 
 Select batch, display current physical quantity, enter disposed quantity and reason, and request a note for OTHER. Ask the user to confirm actual disposal before submitting. Success links to the waste event and batch ledger. Prevent quantity greater than the displayed balance locally, then enforce current balance on the server. A concurrent stock conflict refreshes the batch.
 
@@ -74,4 +92,4 @@ Settings show the fixed timezone, currency, lookback, and an editable near-expir
 
 ## First feature sketch
 
-Receive Stock page contains a product selector and supplier selector, followed by lot facts and a confirmation area. Below the form, display the two most recently received batches with their quantity and expiry. This is enough to demonstrate the first complete vertical feature before adding dashboard polish.
+Receive Stock contains product and supplier selectors, delivery facts and a confirmation drawer. Below the form, the implemented batch table uses earliest-expiry-first ordering, a product filter and pagination, with links to quantity, expiry and stock history.
