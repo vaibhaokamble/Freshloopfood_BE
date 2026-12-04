@@ -13,6 +13,9 @@ public class ApiJsonConfiguration {
     @Bean
     JsonMapperBuilderCustomizer enforceRequestTypes() {
         return builder -> builder.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+                .withCoercionConfig(LogicalType.Integer, configuration ->
+                        configuration.setCoercion(CoercionInputShape.String, CoercionAction.Fail))
                 .withCoercionConfig(LogicalType.Textual, configuration -> {
                     configuration.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail);
                     configuration.setCoercion(CoercionInputShape.Float, CoercionAction.Fail);

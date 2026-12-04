@@ -1,5 +1,13 @@
 # User workflow and interface specification
 
+## Current React catalog implementation
+
+The frontend repository implements Products and Suppliers using React JavaScript and Vite. Products support search, status filters, sorting, pagination, creation and detail viewing. Suppliers support search, sorting, pagination, creation, editing, contact clearing and deactivation. Both screens use API data and display validation messages, loading, empty and backend-error states. Login and role-specific views remain deferred with Spring Security.
+
+The current design uses charcoal navigation (#292625), ivory surfaces (#fffdfa), copper actions (#a54d31), warm taupe secondary text (#71645b), compact tables and modal drawer forms. Shared CSS color variables cover all interactive states. DM Sans and Bricolage Grotesque provide the typography. The source is organized into app, features/products, features/suppliers and shared API, hooks and components.
+
+Browser testing against a disposable PostgreSQL database verified product creation/search/pagination/detail, duplicate feedback, supplier creation/contact clearing/deactivation, stale-version feedback and Escape/focus restoration. The later palette refresh was visually reviewed at 360, 768 and 1280 pixels. The scrolling table contains its hidden accessibility label, preventing horizontal page overflow. Eight primary text/background combinations passed a 4.5:1 contrast check.
+
 ## Navigation and role experience
 
 After login, ADMIN and MANAGER see Dashboard, Products, Suppliers, Inventory, Receive Stock, Sales, Risk Review, Waste, and Audit. ADMIN also sees Settings. CLERK sees Products, Inventory, and Sales and lands on Sales. Read-only catalog and inventory fields follow the API role rules. Show user role, store name, and logout in the account area. Label seeded environments Synthetic demo data.

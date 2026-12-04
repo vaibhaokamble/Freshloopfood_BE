@@ -26,8 +26,12 @@ Work through one feature at a time. The foundation checkpoint covers the running
 
 ## Current learning checkpoint
 
+The React catalog now connects the product and supplier screens to the backend through a Vite /api proxy. Browser checks using a disposable database verified creation, search, pagination, detail loading, duplicate handling, supplier contact clearing/deactivation and version-conflict feedback. The production build passed. The final responsive viewport pass remains unverified because browser connections timed out. The frontend README explains its structure and startup commands. The next business feature is receiving stock by batch.
+
+The Supplier API implements creation, case-insensitive name search, pagination and version-checked partial updates. Optional contact fields can be cleared, omitted fields are preserved, and deactivation keeps the record available for history. The integration test covers saved data after restart, invalid input, stale versions and store separation. The next checkpoint connects product and supplier catalog data to React.
+
 Spring Security and login are deferred at the owner's request. Product APIs currently accept direct requests without authentication, roles, sessions or CSRF tokens. They use the oldest store (ordered by creation time, then UUID). The README describes the Postman calls.
 
-Product persistence, creation, detail lookup, listing and search are implemented for the catalog portion of REQ-02. The API integration test creates a milk product through the product route, reloads it after restart, checks store isolation and rejects invalid input and duplicate SKUs. Listing checks cover case-insensitive name/SKU searches, active status, pagination, capped page sizes and invalid parameters. The [backend README](../README.md) gives the command and walkthrough. Product tests exercise direct unauthenticated HTTP requests. Supplier basics and the React catalog screen follow.
+Product persistence, creation, detail lookup, listing and search are implemented for the catalog portion of REQ-02. The API integration test creates a milk product through the product route, reloads it after restart, checks store isolation and rejects invalid input and duplicate SKUs. Listing checks cover case-insensitive name/SKU searches, active status, pagination, capped page sizes and invalid parameters. The [backend README](../README.md) gives the command and walkthrough. Product tests exercise direct unauthenticated HTTP requests. The React catalog screen follows.
 
 For each checkpoint record the requirement, concrete example, changed files, test result, remaining gap and next step. The [test plan](07_TEST_AND_TRACEABILITY.md) contains the full acceptance cases.

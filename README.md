@@ -97,6 +97,41 @@ Call `GET /api/v1/products?q=milk&active=true&page=0&size=20&sort=name` directly
 4. The response data contains items, page, size, totalElements and totalPages. The frontend can use these values to display results and enable the next-page control.
 5. Run `.\mvnw.cmd -Dtest=ProductControllerIntegrationTest test` with the test database selected. Its listing checks cover case-insensitive search, active filters, store isolation, pages, empty results, size limits and invalid input.
 
-Next in the catalog are supplier basics and the React catalog screen.
+## Supplier API walkthrough
+
+Suppliers identify who delivers stock. Their names can repeat, and each supplier receives its own UUID. The backend uses the same development store as the product module.
+
+1. POST `http://localhost:8080/api/v1/suppliers` with No Auth, Content-Type application/json, and the following body.
+
+```json
+{
+  "name": "Sunrise Dairy",
+  "contactName": "Anita",
+  "email": "anita@example.com",
+  "phone": "+91 90000 00000"
+}
+```
+
+Expect HTTP 201 and an ApiResponse with message="Supplier created successfully.". The data includes id, contact fields, active=true, version=0 and timestamps. Only name is required.
+
+2. GET `http://localhost:8080/api/v1/suppliers?q=dairy&page=0&size=20&sort=name`. Expect HTTP 200, matching names and pagination under data. Search ignores case. Sort supports name or createdAt, followed by UUID for stable ordering. Page size is capped at 100. Inactive suppliers remain visible for history.
+3. PATCH `http://localhost:8080/api/v1/suppliers/{supplierId}`, replacing the placeholder with data.id. Send the current version from the last response.
+
+```json
+{
+  "contactName": "Ravi",
+  "email": null,
+  "active": false,
+  "version": 0
+}
+```
+
+Expect HTTP 200 and the updated supplier. Omitted fields retain their values. Explicit null clears optional contactName, email or phone. Name and active cannot be cleared. Actual changes increase version. Reusing an old version returns HTTP 409 VERSION_CONFLICT. Reload the supplier from the list before retrying.
+
+Follow SupplierController -> SupplierService -> SupplierRepository -> PostgreSQL. The controller validates the request and wraps the response. PATCH retains the supplied field names so the service can distinguish omitted fields from explicit null. The service normalizes text and applies updates in one transaction. The repository derives its queries from method names. Hibernate's version check also detects simultaneous conflicting writes.
+
+Run `.\mvnw.cmd -Dtest=SupplierControllerIntegrationTest test` with the test database selected. The test covers persistence after restart, case-insensitive search, pagination, optional fields, partial updates, stale versions, input validation and separation from another store.
+
+Next is the React catalog screen using product and supplier data.
 
 See the [feature delivery plan](FreshLoop_Documents/08_30_DAY_DELIVERY_PLAN.md), [planning handbook](FreshLoop_Documents/00_START_HERE.md), and [open decisions](FreshLoop_Documents/10_REVIEW_AND_DECISION_LOG.md#open-decisions-and-dependencies).

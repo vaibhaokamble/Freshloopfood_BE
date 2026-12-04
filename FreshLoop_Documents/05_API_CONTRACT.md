@@ -81,7 +81,11 @@ GET /auth/csrf returns {"headerName":"X-CSRF-TOKEN","token":"<runtime token>"}. 
 }
 ```
 
-Product response adds id, active, observationStartDate, version, createdAt, and updatedAt. PATCH accepts name, sellingPrice, active, and required version. Unknown or immutable fields return 400. Supplier creation accepts name and optional contactName, email, and phone. Supplier response adds id, active, version, and timestamps. CLERK list responses include only id, name, and active; contact fields are restricted to ADMIN/MANAGER. Supplier patch accepts editable fields and required version.
+Product response adds id, active, observationStartDate, version, createdAt, and updatedAt. PATCH accepts name, sellingPrice, active, and required version. Unknown or immutable fields return 400. Supplier creation accepts name and optional contactName, email, and phone. Supplier response adds id, active, version, and timestamps. CLERK list responses include only id, name, and active; contact fields are restricted to ADMIN/MANAGER in the secured release. Supplier patch accepts editable fields and required version.
+
+The implemented development supplier APIs are POST /suppliers, GET /suppliers and PATCH /suppliers/{supplierId}. They currently accept unauthenticated calls while security is deferred, and expose contact details. Supplier success responses use ApiResponse with status, message and data. POST returns 201. Listing and PATCH return 200. Names need not be unique. List search matches name ignoring case, with sort=name or createdAt and a UUID tie-breaker.
+
+PATCH preserves omitted fields. Explicit null clears contactName, email or phone. Supplied name must be nonblank, supplied active must be a boolean, and version must be a nonnegative integer. Invalid or unknown fields return 400. A stale or concurrently changed version returns 409 VERSION_CONFLICT. Unknown and other-store supplier IDs return 404. Changes increment the version and refresh updatedAt. Deactivation retains the supplier row.
 
 ## Receipt payload and response
 

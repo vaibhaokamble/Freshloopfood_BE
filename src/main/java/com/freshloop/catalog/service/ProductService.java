@@ -5,7 +5,7 @@ import com.freshloop.catalog.repository.ProductRepository;
 import com.freshloop.catalog.request.CreateProductRequest;
 import com.freshloop.catalog.response.ProductPageResponse;
 import com.freshloop.catalog.response.ProductResponse;
-import com.freshloop.settings.repository.StoreRepository;
+import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.error.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -24,16 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ProductService {
     private final ProductRepository productRepository;
-    private final StoreRepository storeRepository;
+    private final StoreService storeService;
 
-    private UUID getStoreId() {
-        return storeRepository.findFirstByOrderByCreatedAtAscIdAsc().orElseThrow(() ->
-                new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first.")).getId();
-    }
     @Transactional
     public ProductResponse createProduct(CreateProductRequest createProductRequest) {
         var product = new Product();
-        product.setStoreId(getStoreId());
+        product.setStoreId(storeService.getStoreId());
         product.setStockKeepingUnit(createProductRequest.stockKeepingUnit().strip().toUpperCase(Locale.ROOT));
         product.setName(createProductRequest.name().strip());
         product.setUnit(createProductRequest.unit().strip());
@@ -70,7 +66,7 @@ public class ProductService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Requested page is too large.");
         }
         var pageable = PageRequest.of(page, pageSize, Sort.by(sortProperty).and(Sort.by("id")));
-        UUID storeId = getStoreId();
+        UUID storeId = storeService.getStoreId();
         String normalizedSearchText = searchText.strip();
         var products = active == null
                 ? productRepository.findByStoreIdAndNameContainingIgnoreCaseOrStoreIdAndStockKeepingUnitContainingIgnoreCase(
@@ -82,7 +78,7 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public ProductResponse getProduct(UUID productId) {
-        return productRepository.findByStoreIdAndId(getStoreId(), productId)
+        return productRepository.findByStoreIdAndId(storeService.getStoreId(), productId)
                 .map(ProductResponse::from)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Product not found."));
     }
