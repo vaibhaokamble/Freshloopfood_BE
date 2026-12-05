@@ -88,7 +88,7 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 - id UUID PK; store_id UUID FK; business_date DATE; triggered_by nullable user FK for scheduler; trigger_type MANUAL or SCHEDULED.
 - status COMPLETE or FAILED; started_at, completed_at; input_inventory_revision BIGINT nullable for failure.
 - window_start DATE; window_end_exclusive DATE; policy_version VARCHAR(40); error_code VARCHAR(80) nullable.
-- A COMPLETE run and its snapshots are published together. Failed runs are recorded separately after rollback and contain no published snapshots. A nonblocking advisory lock provides running-state detection.
+- A COMPLETE run and its snapshots are published together. Failed runs are recorded separately after rollback and contain no published snapshots. The implemented single-instance manual runner uses a nonblocking in-process lock, with the existing database store row lock protecting input revision consistency. It uses no advisory SQL. Multi-instance coordination and scheduler triggers remain future work.
 
 ### risk_snapshot
 
@@ -99,6 +99,8 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 - selling_price_snapshot NUMERIC(14,2); band NONE, LOW, MEDIUM, HIGH, CRITICAL, or UNAVAILABLE.
 - confidence LOW, BASELINE, or INSUFFICIENT_HISTORY; eligibility ELIGIBLE, BLOCKED, DATE_INELIGIBLE, EMPTY.
 - Date-ineligible and blocked batches have unavailable forecasting fields and can still create their corresponding review alert. They are excluded from forecast exposure totals.
+- V008 captures product name/SKU/unit, activity, batch code/review state and receipt/expiry dates. It stores quantity, sales units, observed days and prior expected allocations alongside the result. Inactive products are also explicitly unavailable. Estimates use exact cumulative demand/band comparisons before snapshot rounding: quantities/demand NUMERIC(26,6), risk percent NUMERIC(9,6), retail exposure NUMERIC(22,2) and selling price NUMERIC(14,2). Rounded snapshot values are never fed back into later FEFO allocations. The earlier precisions above describe the original proposal.
+- A composite (store_id,batch_id,product_id) foreign key references the immutable inventory-batch identity. This validates product membership without acquiring a catalog foreign-key lock after the store publication lock. Snapshot rows do not mutate stock or movements. Store/run/product/band indexes support filtering before pagination.
 
 ### alert and alert_review_event
 
@@ -132,6 +134,8 @@ The implemented V005 adds audit_entity_history on audit_event(store_id, entity_t
 V006 creates sale and sale_allocation with immutable catalog/price snapshots and indexes for store/product history and foreign-key access. It extends the movement source constraint to negative SALE entries without rewriting receipts. RECORD_SALE audit and idempotency reuse V004. Actor -> product -> store locking matches receiving/reviews; all deductions, allocations, ledger entries, audit, revision and saved retry response commit atomically.
 
 V007 adds waste_event and its negative movement source. RECORD_WASTE audit and retry records reuse V004. Mutable batch state is read after the product lock; disposal, deduction, movement, audit, revision and completed retry response commit together. Future analysis/alert migrations follow V007. Applied migrations are never overwritten.
+
+V008 adds analysis_run and risk_snapshot. An internal monotonic attempt_order provides deterministic latest-attempt ordering even when the injected clock returns equal timestamps; all primary and foreign identifiers remain UUID. Manual COMPLETE/FAILED runs include business date, revision, window and policy. Publication locks the actor before the store and reads committed inventory inputs only after obtaining the store lock. No later product lock is acquired. Read APIs use repeatable-read transactions to keep metadata and page generation aligned. A failed publication rolls back its snapshots/audit and records a separate FAILED attempt; the last successful generation remains readable. Analysis/alerts scheduling and alert/review tables remain later migrations.
 
 V001 creates store, users, product, supplier and reference constraints. V002 initializes the development store. V003 converts existing identifiers to UUIDs while preserving relationships. V004 creates receiving, batch, movement, audit and idempotency infrastructure and disabled development actors. V005 adds the audit entity-history index. V006 implements sale/allocation and negative sale movements. Future migrations add waste, then analysis/alerts/reviews and measured indexes, using versions after V006.
 

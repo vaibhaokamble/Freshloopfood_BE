@@ -64,6 +64,10 @@ Sale history shows time, product, quantity, total, and actor. Detail expands all
 
 ## Screen 7 — Risk Review
 
+The demand-analysis increment adds manual Run analysis, current generation/attempt metadata, freshness, product/band filters and paginated snapshot rows. Opening a row explains the seven complete calendar days, observation start, sold units, observed days, daily demand, prior expected allocation, days remaining, expected units, potential surplus and estimated retail exposure. State the baseline limitation: stockouts and promotions are not corrected. Null estimates must say unavailable with their reason, rather than displaying zero. Keep stock units per product and exposure separate from actual waste cost. UUIDs remain internal.
+
+A failed latest attempt leaves the last successful rows visible. Store midnight and inventory revision changes can mark them stale. Run and refresh controls recover metadata after uncertain requests. This increment does not expose alert acknowledgment/resolution controls or imply that analyzing stock changes its sale eligibility. Those actions in the full target design below remain a later alert module.
+
 List batch, expiry, physical quantity, eligibility, potential surplus, exposure, band, confidence, alert state, and calculation time. Provide filters for band, alert type, and state. Opening a row shows historical window, sales total, observed days, D, days remaining, prior FEFO demand allocation, and resulting estimate.
 
 Use Review and Acknowledge actions. Resolution requires a note. Review confirmation explains its actual effect, which is to record a manager decision. Stock-changing actions have separate confirmations. A new condition episode is visibly separate from prior reviewed episodes. Show empty, never-run, running, stale, low-history, and failed-analysis states explicitly.

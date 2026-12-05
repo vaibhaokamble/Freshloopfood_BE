@@ -11,6 +11,7 @@ public interface StoreRepository extends Repository<Store, UUID> {
     interface StoreReference {
         UUID getId();
         String getTimezone();
+        long getInventoryRevision();
     }
     Optional<StoreReference> findFirstByOrderByCreatedAtAscIdAsc();
     @Lock(LockModeType.PESSIMISTIC_WRITE)

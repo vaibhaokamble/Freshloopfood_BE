@@ -12,6 +12,9 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.repository.Repository;
 
 public interface InventoryBatchRepository extends Repository<InventoryBatch, UUID> {
+    @EntityGraph(attributePaths = "product")
+    List<InventoryBatch> findAllByStoreIdAndAvailableQuantityGreaterThan(UUID storeId, long minimumQuantity, Sort sort);
+
     interface BatchReference { UUID getProductId(); }
     Optional<BatchReference> findReferenceByStoreIdAndId(UUID storeId, UUID batchId);
     List<InventoryBatch> findByStoreIdAndProductIdAndStatusAndExpiresOnAfterAndAvailableQuantityGreaterThan(

@@ -26,6 +26,10 @@ Work through one feature at a time. The foundation checkpoint covers the running
 
 ## Current learning checkpoint
 
+Demand analysis and Risk Review are implemented and verified on 5 December 2026. Trace AnalysisController -> RunAnalysisRequest -> AnalysisService/AnalysisGenerationService -> DemandForecast and derived repositories, then RiskReviewService and React features/risk. Exact cumulative allocation is classified before snapshot rounding. V008 publishes immutable generations and preserves the last success on failure; freshness checks revision and store midnight. All 83 backend tests, three frontend formatter tests, production build and connected browser/recovery/responsive checks passed. The owner authorized local commits after verification. See the analysis plan and verification record.
+
+Next complete module: alert episodes and manager review, with condition deduplication, acknowledge/resolve transitions and immutable review history. Daily scheduling and dashboard follow the review workflow. Authentication remains deferred.
+
 Waste recording is implemented and verified on 4 December 2026. Trace WasteController -> CreateWasteRequest -> WasteService -> derived repositories and React entry/confirmation/history/detail. V007 links immutable cost/product snapshots to a negative WASTE movement. Disposal can remove expired/blocked/inactive stock, but never more than physical balance. The final suite passed 54 tests, including 14 Waste methods; frontend build, browser flow/recovery/reconciliation and responsive widths 360/768/1280 passed. The owner authorized local commits of both repositories after verification, including previously completed uncommitted modules. See the Waste plan and verification record.
 
 Next module: demand analysis and expiry-risk calculation, using completed sales history, observation dates and reconciled stock. Build and verify the calculation/backend before connecting Risk Review UI. Authentication remains explicitly deferred; no forecasting or dashboard completion is claimed here.

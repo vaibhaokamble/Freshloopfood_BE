@@ -65,6 +65,8 @@ Executed on 4 December 2026: all 13 SaleControllerIntegrationTest methods passed
 
 ## Forecast and date cases
 
+Implemented/verified on 5 December 2026: 17 calculator cases, two coordinator timeout cases and ten analysis integration cases passed in the full 83-test suite. Connected browser checks covered generation/detail, explicit no-history/zero-sales/blocked states, failed generation preserving the previous result, stale price refresh, product/band/empty filters, saved results after reload, hidden UUIDs and 360/768/1280 layouts. Final assertions confirmed calculated values and unchanged reconciled stock. Three frontend formatter tests and production build passed. See the verification record for evidence and remaining scope; alert/scheduler/dashboard cases remain later work.
+
 - T22 Q=100, d=5, D=12, price=30. Assert expected 60, surplus 40, risk 40%, exposure 1200.00.
 - T23 batches 40 at d=2 and 60 at d=5, D=12. Assert expected 24 and 36, surplus 16 and 24, total exposure 1200.00 at price 30. Demand allocation is counted once.
 - T24 no completed observation days gives null demand, null surplus, INSUFFICIENT_HISTORY, and no fabricated zero estimate.

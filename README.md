@@ -1,5 +1,21 @@
 # FreshLoop backend
 
+## Demand analysis and Risk Review
+
+Restart the backend to apply V008, then open **Risk Review**. Run analysis manually to capture current positive physical stock and demand over the last seven complete store-local days. Today's sales, receiving and waste do not enter historical demand. Observation starts at the first receipt; zero-sale days count. No complete observation days means unavailable estimates, while fewer than seven gives low confidence.
+
+Postman uses base `http://localhost:8080/api/v1`:
+
+1. `GET /analysis-runs/latest` distinguishes never-run, successful and failed latest attempts, and reports freshness of the last successful run.
+2. `POST /analysis-runs` with `Content-Type: application/json` and body `{}` returns **201 Created** with a new immutable run. No idempotency key is required. Concurrent execution returns 409 ANALYSIS_RUNNING.
+3. `GET /risk?band=MEDIUM&page=0&size=20` reads the latest successful snapshots. Optional productId and band filters are applied before pagination. Size must be 1..100. Results and metadata appear under ApiResponse.data.
+4. Inspect captured sales, observation days, daily demand, expiry, prior expected FEFO allocations, surplus and estimated retail exposure. With demand 12/day, batches 40 expiring in two days and 60 in five days receive expected allocations 24 and 36; their surplus is 16 and 24. At price 30.00, total estimated retail exposure is 1200.00.
+5. After a stock/price change or store midnight, refresh metadata: the old generation is STALE. Run again for current inputs. A failed run preserves prior complete rows and records the failed attempt separately.
+
+Forecasting never changes stock or movements and never makes blocked, expired or inactive-product stock saleable. Such stock remains visible with unavailable estimates. This baseline does not correct for stockouts or promotions. Exposure uses captured selling price and is distinct from Waste's actual cost. Alert review, scheduling and dashboard are later modules.
+
+Trace the analysis controller, generation/read services, DemandForecast calculator and derived repositories under `com.freshloop.analysis`, then React `src/features/risk`. The single-instance execution lock and actor -> store publication locks protect runs and input consistency without handwritten repository queries. Multi-instance coordination remains future work. See [analysis plan](FreshLoop_Documents/16_RISK_ANALYSIS_IMPLEMENTATION_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md).
+
 ## Waste: record actual disposal
 
 Restart the backend to apply V007, then open **Waste**. Choose a product and a batch with physical stock, enter the disposed quantity and reason, review the cost basis and confirm that disposal actually happened. Expired, blocked and inactive-product stock can be disposed of. EXPIRED requires the batch's expiry date to have been reached in the store timezone; OTHER requires a note. Historical waste events cannot be edited or deleted.
