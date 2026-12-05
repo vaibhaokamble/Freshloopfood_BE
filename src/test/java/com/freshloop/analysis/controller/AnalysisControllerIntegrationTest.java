@@ -100,6 +100,47 @@ class AnalysisControllerIntegrationTest {
     }
 
     @Test
+    void dailyAnalysisRunsOnceAtStoreLocalSixAndUsesScheduledTrigger() throws Exception {
+        receive(productId, "SCHEDULED", 10, TODAY, TODAY.plusDays(2));
+        var scheduler = application.getBean(com.freshloop.analysis.service.DailyAnalysisScheduler.class);
+        clock.setInstant(TODAY.atTime(5, 59).atZone(STORE_ZONE).toInstant());
+        scheduler.runScheduledAnalysisIfDue();
+        assertThat(count("analysis_run")).isZero();
+
+        clock.setInstant(TODAY.atTime(6, 0).atZone(STORE_ZONE).toInstant());
+        scheduler.runScheduledAnalysisIfDue();
+        scheduler.runScheduledAnalysisIfDue();
+        assertThat(count("analysis_run")).isEqualTo(1);
+        assertThat(database.sql("SELECT trigger_type FROM analysis_run WHERE store_id = ?")
+                .param(storeId).query(String.class).single()).isEqualTo("SCHEDULED");
+        assertThat(count("alert")).isEqualTo(1);
+        assertThat(latest().path("freshness").asText()).isEqualTo("FRESH");
+    }
+
+    @Test
+    void dashboardSeparatesCurrentOperationsFromUnavailableForecastExposure() throws Exception {
+        UUID batch = receive(productId, "DASHBOARD", 10, TODAY, TODAY.plusDays(2));
+        sell(2);
+        waste(batch);
+        completeRun();
+
+        JsonNode dashboard = data(httpClient.perform(get("/api/v1/dashboard"))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(dashboard.path("businessDate").asText()).isEqualTo(TODAY.toString());
+        assertThat(dashboard.path("activeProducts").asLong()).isEqualTo(1);
+        assertThat(dashboard.path("saleableBatches").asLong()).isEqualTo(1);
+        assertThat(dashboard.path("nearExpiryBatches").asLong()).isEqualTo(1);
+        assertDecimal(dashboard, "todaySalesValue", "60.00");
+        assertDecimal(dashboard, "wasteCostValue", "22.00");
+        assertThat(dashboard.path("unresolvedAlerts").asLong()).isEqualTo(1);
+        assertThat(dashboard.path("retailExposure").isNull()).isTrue();
+        assertThat(dashboard.path("exposureFreshness").asText()).isEqualTo("FRESH");
+        assertThat(balance(batch)).isEqualTo(7);
+        httpClient.perform(get("/api/v1/dashboard").param("from", TODAY.minusDays(367).toString()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void analysisDetectsAllFourConditionsAndClearsOnlyTheConditionThatEnded() throws Exception {
         setStoreDate(WINDOW_START);
         UUID surplus = receive(productId, "SURPLUS", 10, WINDOW_START, TODAY.plusDays(10));

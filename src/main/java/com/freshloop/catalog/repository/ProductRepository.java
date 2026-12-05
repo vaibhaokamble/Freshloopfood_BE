@@ -10,6 +10,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.Repository;
 
 public interface ProductRepository extends Repository<Product, UUID> {
+    long countByStoreIdAndActiveTrue(UUID storeId);
     Product save(Product product);
     Product saveAndFlush(Product product);
     void delete(Product product);

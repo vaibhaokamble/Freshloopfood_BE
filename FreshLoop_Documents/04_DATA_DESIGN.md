@@ -1,5 +1,9 @@
 # Data design and integrity specification
 
+## Implemented V010 checkpoint
+
+V010 extends `analysis_run.trigger_type` to MANUAL or SCHEDULED and adds a partial unique index for one COMPLETE scheduled run per store and business date. The scheduler skips any date with a COMPLETE run, including a manual run. Dashboard figures are computed from existing product, batch, sale, waste, alert and risk snapshot records; V010 adds no dashboard table. The latest complete snapshot can be absent or stale while live operational totals are available.
+
 ## Conventions and ownership
 
 Use generated UUID primary keys and UUID foreign keys. APIs serialize IDs as strings to avoid JavaScript precision loss. Business dates use DATE; audit and operation times use TIMESTAMPTZ stored as instants. Quantities use BIGINT whole counts, exposed with a maximum input of 1,000,000 per write. Currency is INR; amounts use NUMERIC(14,2), internal forecast values NUMERIC(20,6). Business service validation also bounds multiplication and aggregate values to their database precision.
@@ -88,7 +92,7 @@ Store has users, products, suppliers, and an inventory revision. Product has rec
 - id UUID PK; store_id UUID FK; business_date DATE; triggered_by nullable user FK for scheduler; trigger_type MANUAL or SCHEDULED.
 - status COMPLETE or FAILED; started_at, completed_at; input_inventory_revision BIGINT nullable for failure.
 - window_start DATE; window_end_exclusive DATE; policy_version VARCHAR(40); error_code VARCHAR(80) nullable.
-- A COMPLETE run and its snapshots are published together. Failed runs are recorded separately after rollback and contain no published snapshots. The implemented single-instance manual runner uses a nonblocking in-process lock, with the existing database store row lock protecting input revision consistency. It uses no advisory SQL. Multi-instance coordination and scheduler triggers remain future work.
+- A COMPLETE run and its snapshots are published together. Failed runs are recorded separately after rollback and contain no published snapshots. Manual and scheduled triggers use a nonblocking in-process lock, with the existing database store row lock protecting input revision consistency. It uses no advisory SQL. Multi-instance execution coordination remains future work.
 
 ### risk_snapshot
 
@@ -136,9 +140,9 @@ V006 creates sale and sale_allocation with immutable catalog/price snapshots and
 
 V007 adds waste_event and its negative movement source. RECORD_WASTE audit and retry records reuse V004. Mutable batch state is read after the product lock; disposal, deduction, movement, audit, revision and completed retry response commit together. Future analysis/alert migrations follow V007. Applied migrations are never overwritten.
 
-V008 adds analysis_run and risk_snapshot. An internal monotonic attempt_order provides deterministic latest-attempt ordering even when the injected clock returns equal timestamps; all primary and foreign identifiers remain UUID. Manual COMPLETE/FAILED runs include business date, revision, window and policy. Publication locks the actor before the store and reads committed inventory inputs only after obtaining the store lock. No later product lock is acquired. Read APIs use repeatable-read transactions to keep metadata and page generation aligned. A failed publication rolls back its snapshots/audit and records a separate FAILED attempt; the last successful generation remains readable. V009 adds alert and alert_review_event; scheduling remains later.
+V008 adds analysis_run and risk_snapshot. An internal monotonic attempt_order provides deterministic latest-attempt ordering even when the injected clock returns equal timestamps; all primary and foreign identifiers remain UUID. COMPLETE/FAILED runs include business date, revision, window and policy. Publication locks the actor before the store and reads committed inventory inputs only after obtaining the store lock. No later product lock is acquired. Read APIs use repeatable-read transactions to keep metadata and page generation aligned. A failed publication rolls back its snapshots/audit and records a separate FAILED attempt; the last successful generation remains readable. V009 adds alert and alert_review_event; V010 adds the scheduled trigger constraint.
 
-V001 creates store, users, product, supplier and reference constraints. V002 initializes the development store. V003 converts existing identifiers to UUIDs while preserving relationships. V004 creates receiving, batch, movement, audit and idempotency infrastructure and disabled development actors. V005 adds the audit entity-history index. V006 implements sale/allocation and negative sale movements. V007 adds waste, V008 analysis/snapshots and V009 alert episodes/reviews. Applied migrations are not rewritten.
+V001 creates store, users, product, supplier and reference constraints. V002 initializes the development store. V003 converts existing identifiers to UUIDs while preserving relationships. V004 creates receiving, batch, movement, audit and idempotency infrastructure and disabled development actors. V005 adds the audit entity-history index. V006 implements sale/allocation and negative sale movements. V007 adds waste, V008 analysis/snapshots, V009 alert episodes/reviews and V010 scheduled analysis. Applied migrations are not rewritten.
 
 V004 uses UUIDs for audit entity_id and idempotency resource_id. Its audit records contain the safe receipt response as after_json. A committed idempotency row always has resource_id, response_status and response_json. There are no persisted unfinished reservations. The actor row lock protects reservation/check concurrency while security is deferred.
 

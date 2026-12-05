@@ -1,5 +1,9 @@
 # Test strategy and requirement traceability
 
+## Daily analysis and dashboard verification — 5 December 2026
+
+The backend `mvnw.cmd -o -ntp -B clean verify` passed 88 tests against disposable PostgreSQL with fresh V001–V010 migrations. New integration cases verify the store-local 06:00 scheduled trigger, one successful run per business date, and dashboard separation of current operations from unavailable forecast exposure. The frontend production build and three risk formatter tests passed after the dashboard layout revision. Isolated HTTP QA confirmed one near-expiry/saleable batch, one alert, ₹60.00 sales, ₹22.00 waste cost and null exposure. Browser checks confirmed the matching display, alert/inventory navigation, a prior-day waste filter returning ₹0.00 and reset to ₹22.00. Document width did not exceed viewport width at 360, 768 or 1280 pixels.
+
 ## Test approach and evidence
 
 Test business arithmetic as unit tests, database integrity and locks against real PostgreSQL, HTTP behavior through Spring integration tests, and critical React interactions through component tests. Automate one browser journey from receipt through sale to review and waste. A test is complete only when its actual execution result is saved. All cases below are planned until implemented and run.

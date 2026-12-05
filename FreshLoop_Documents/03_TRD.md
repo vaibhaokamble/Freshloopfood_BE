@@ -4,6 +4,8 @@
 
 Spring Security is deferred during local feature development, as requested on 4 December 2026. Product APIs currently accept unauthenticated calls and use the oldest store (ordered by creation time, then UUID). The security design below remains the target for the later authentication feature.
 
+The implemented daily scheduler checks the store timezone at 06:00 each minute and skips a business date that already has a successful run. Manual and scheduled generation share the same single-instance execution lock and transactional actor → store lock order. V010 permits SCHEDULED runs and constrains one successful scheduled run per store/day. A missed 06:00 is not backfilled. The dashboard reads live operational totals and the latest successful analysis separately; it does not present estimates as recorded money. Multi-instance run coordination and release scheduling remain separate follow-up work.
+
 ## Architecture and boundaries
 
 Use a modular Spring Boot monolith, a React JavaScript client, and PostgreSQL. Serve the production client and API behind one HTTPS origin. During development Vite proxies /api requests to the backend. The browser calls the API and never connects directly to the database.
@@ -48,11 +50,11 @@ While security is deferred, V004 seeds a disabled local-development account per 
 
 Inject a Clock and store timezone so tests control today. Aggregate sales over completed local dates using instant boundaries derived from the zone. Use BigDecimal for D, allocations, percentages, and money with documented rounding. Keep internal demand precision of at least six decimal places and round response estimates to two. Persist the inputs and policy version.
 
-A single analysis coordinator handles manual and scheduled runs. Use a PostgreSQL advisory lock for the configured store on the same connection for the complete analysis transaction, or an equivalently tested database lock. If a run already owns the lock, manual trigger returns 409 ANALYSIS_RUNNING and the scheduler records a skipped trigger. Read inventory and sales in a repeatable-read snapshot, create a new generation and all per-batch snapshots, reconcile alerts, then mark it complete atomically. If it fails, roll back and record failure in a separate transaction. Dashboard selects the latest COMPLETE generation.
+A single analysis coordinator handles manual and scheduled runs. The current single-instance implementation uses a nonblocking execution lock; manual contention returns 409 ANALYSIS_RUNNING and scheduled contention is skipped. Publication locks the actor then store rows, reads committed inputs after those locks, creates one generation and its per-batch snapshots, reconciles alerts, and marks it complete atomically. On failure it rolls back and records the failed attempt separately. Multi-instance execution coordination remains a release task. Dashboard selects the latest COMPLETE generation.
 
 Record the input inventory revision from store state in each generation. All inventory writes and product selling-price/status changes increment that revision in their transaction. At display, a different current revision or a different local business date marks the generation STALE. Never present a partially written generation. Readers display the timestamp and stale state while another run is processing.
 
-Use scheduler timezone configuration for 06:00 local time. On restart, if today's run is missing, expose that state and permit a manual run. A configurable startup catch-up can be added only after duplicate-run tests pass.
+Use the store's saved timezone for the 06:00 local trigger. On restart, if today's run is missing, expose that state and permit a manual run. A configurable startup catch-up can be added after duplicate-run tests pass.
 
 ## Nonfunctional targets and checks
 

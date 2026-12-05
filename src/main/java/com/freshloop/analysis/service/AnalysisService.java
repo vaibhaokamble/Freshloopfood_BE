@@ -47,4 +47,27 @@ public class AnalysisService {
             executionLock.unlock();
         }
     }
+
+    public boolean runScheduled() {
+        if (!executionLock.tryLock()) {
+            log.info("Scheduled analysis skipped because another analysis is running");
+            return false;
+        }
+        var attempt = new AnalysisRun();
+        try {
+            return generationService.generateScheduled(attempt) != null;
+        } catch (RuntimeException exception) {
+            log.error("Scheduled analysis failed for store {}", attempt.getStoreId(), exception);
+            if (attempt.getStartedAt() != null) {
+                try {
+                    generationService.recordFailure(attempt);
+                } catch (RuntimeException persistenceFailure) {
+                    log.error("Failed to record scheduled analysis failure", persistenceFailure);
+                }
+            }
+            return false;
+        } finally {
+            executionLock.unlock();
+        }
+    }
 }

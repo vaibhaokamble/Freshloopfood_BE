@@ -3,6 +3,7 @@ package com.freshloop.alert.repository;
 import com.freshloop.alert.entity.Alert;
 import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.Repository;
 
 public interface AlertRepository extends Repository<Alert, UUID> {
+    long countByStoreIdAndConditionActiveTrueAndStatusIn(UUID storeId, Collection<String> statuses);
     Alert saveAndFlush(Alert alert);
     List<Alert> findByStoreIdAndConditionActiveTrue(UUID storeId);
     Optional<Alert> findFirstByStoreIdAndBatchIdAndTypeOrderByEpisodeDesc(UUID storeId, UUID batchId, String type);

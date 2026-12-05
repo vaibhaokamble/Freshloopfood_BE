@@ -1,5 +1,9 @@
 # User workflow and interface specification
 
+## Implemented dashboard checkpoint
+
+Dashboard opens by default and separates three kinds of information: near-expiry stock needing a decision, current stock and recorded transactions, and the latest estimated retail exposure. The near-expiry count is the visual focal point; alerts, saleable batches and active products use compact rows that open their owning screens. Sales uses saved selling prices for the store-local day. Waste uses captured batch costs and an inclusive date filter. Exposure comes only from the latest complete analysis and is marked stale or unavailable when appropriate. The UI keeps UUIDs internal and uses FreshLoop's charcoal, ivory, copper and taupe palette. Security and role-based navigation remain deferred.
+
 ## Current React catalog implementation
 
 Detail screens display business identifiers and facts rather than technical UUIDs. Product detail shows SKU, price, unit, status and creation time. Supplier detail shows contact name, email, phone and status. Received-batch detail shows product/supplier names, physical and received quantities, dates, cost, eligibility and stock history; the batch code is the title. Product ID, Supplier ID and Receipt ID rows are removed. UUIDs stay in API payloads and React state for requests and links. The cleanup was checked against all 19 backend tests, direct detail APIs and desktop/mobile browser views on 4 December 2026.

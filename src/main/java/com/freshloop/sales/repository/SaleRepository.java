@@ -10,6 +10,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 public interface SaleRepository extends Repository<Sale, UUID> {
+    List<Sale> findAllByStoreIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtAsc(
+            UUID storeId, Instant from, Instant to);
     interface DemandSale {
         UUID getProductId();
         Instant getCreatedAt();

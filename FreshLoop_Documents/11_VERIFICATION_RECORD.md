@@ -1,5 +1,10 @@
 # FreshLoop document verification record
 
+## Dashboard and daily analysis — 5 December 2026
+
+The backend `mvnw.cmd -o -ntp -B clean verify` passed **88 tests**, zero failures/errors/skips, using a disposable PostgreSQL cluster. Fresh V001–V010 migrations applied. Two new integration cases check scheduled execution at store-local 06:00, duplicate prevention on a completed business date, and dashboard figures that distinguish live operational totals from unavailable estimated exposure. The frontend `npm.cmd run build` passed after applying the unslop design review, and three risk formatter tests passed. Synthetic HTTP data in a separate QA database produced one saleable/near-expiry batch, one unresolved alert, 60.00 sales value, 22.00 waste cost, and null exposure because no complete observed sales days existed. Browser checks confirmed those figures, alert/inventory navigation, prior-day waste cost 0.00 and clearing the range back to 22.00. Document widths fit 360, 768 and 1280 pixel viewports. The backend scheduler uses a single-instance run lock, store row locking for publication, and a database uniqueness backstop for successful scheduled runs. It does not catch up a missed 06:00 after restart.
+
+
 ## Alert episodes and manager review — 5 December 2026
 
 `mvnw.cmd -o -ntp -B clean verify` passed **86 backend tests**, zero failures/errors/skips, against a new disposable PostgreSQL instance. V009 migrated cleanly and Hibernate schema validation passed. Three new integration methods exercised all four conditions, repeated runs without duplicate active episodes, acknowledge/resolve with required note, version and transition conflicts, unchanged stock/revision, immutable event history, automatic condition clearing and recurrence as episode 2. The existing failed-publication test now also confirms alert and review-event counts are unchanged after rollback. The three existing React formatter tests and `npm.cmd run build` passed.

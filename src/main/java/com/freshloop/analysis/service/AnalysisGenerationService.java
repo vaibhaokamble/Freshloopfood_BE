@@ -50,6 +50,15 @@ public class AnalysisGenerationService {
 
     @Transactional(timeout = 30)
     public AnalysisRunResponse generate(AnalysisRun attempt) {
+        return generateInternal(attempt, "MANUAL", false);
+    }
+
+    @Transactional(timeout = 30)
+    public AnalysisRunResponse generateScheduled(AnalysisRun attempt) {
+        return generateInternal(attempt, "SCHEDULED", true);
+    }
+
+    private AnalysisRunResponse generateInternal(AnalysisRun attempt, String triggerType, boolean skipCompletedDay) {
         UUID storeId = storeService.getStoreId();
         // Writers lock the actor before the store. Acquiring them in the same order also covers the audit FK.
         var actor = developmentActorRepository.findByStoreIdAndUsername(storeId, "local-development-" + storeId)
@@ -60,9 +69,11 @@ public class AnalysisGenerationService {
         var zone = ZoneId.of(store.getTimezone());
         var startedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var date = LocalDate.ofInstant(startedAt, zone);
+        if (skipCompletedDay && analysisRunRepository.existsByStoreIdAndBusinessDateAndStatus(
+                storeId, date, "COMPLETE")) return null;
         attempt.setStoreId(storeId);
         attempt.setTriggeredBy(actor.getId());
-        attempt.setTriggerType("MANUAL");
+        attempt.setTriggerType(triggerType);
         attempt.setInputRevision(store.getInventoryRevision());
         attempt.setStartedAt(startedAt);
         attempt.setBusinessDate(date);
