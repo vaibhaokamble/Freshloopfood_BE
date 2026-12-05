@@ -90,13 +90,123 @@ class AnalysisControllerIntegrationTest {
     @AfterEach
     void removeFixtures() {
         for (UUID fixtureStore : fixtureStores) {
-            for (String table : List.of("risk_snapshot", "analysis_run", "audit_event", "idempotency_record",
+            for (String table : List.of("alert_review_event", "alert", "risk_snapshot", "analysis_run", "audit_event", "idempotency_record",
                     "stock_movement", "waste_event", "sale_allocation", "sale",
                     "inventory_batch", "receipt", "product", "supplier", "app_user")) {
                 database.sql("DELETE FROM " + table + " WHERE store_id = ?").param(fixtureStore).update();
             }
             database.sql("DELETE FROM store WHERE id = ?").param(fixtureStore).update();
         }
+    }
+
+    @Test
+    void analysisDetectsAllFourConditionsAndClearsOnlyTheConditionThatEnded() throws Exception {
+        setStoreDate(WINDOW_START);
+        UUID surplus = receive(productId, "SURPLUS", 10, WINDOW_START, TODAY.plusDays(10));
+        clock.setInstant(INITIAL_TIME);
+        UUID nearExpiry = receive(productId, "NEAR", 10, TODAY, TODAY.plusDays(2));
+        setStoreDate(TODAY.minusDays(1));
+        UUID expired = receive(productId, "EXPIRED", 10, TODAY.minusDays(1), TODAY);
+        clock.setInstant(INITIAL_TIME);
+        UUID blocked = receive(productId, "BLOCKED-ALERT", 10, TODAY, TODAY.plusDays(10));
+        httpClient.perform(patch("/api/v1/batches/{id}/status", blocked).contentType("application/json")
+                .content("{\"status\":\"BLOCKED\",\"reason\":\"Inspection\",\"version\":0}"))
+                .andExpect(status().isOk());
+        completeRun();
+        assertThat(alert(nearExpiry, "NEAR_EXPIRY").path("status").asText()).isEqualTo("OPEN");
+        assertThat(alert(expired, "DATE_INELIGIBLE").path("status").asText()).isEqualTo("OPEN");
+        assertThat(alert(blocked, "BLOCKED_STOCK").path("status").asText()).isEqualTo("OPEN");
+        JsonNode surplusAlert = alert(surplus, "SURPLUS");
+        assertThat(surplusAlert.path("status").asText()).isEqualTo("OPEN");
+
+        updateProduct(productId, Map.of("active", false));
+        clock.setInstant(INITIAL_TIME.plusSeconds(1));
+        completeRun();
+        JsonNode cleared = alert(surplus, "SURPLUS");
+        assertThat(cleared.path("status").asText()).isEqualTo("RESOLVED");
+        assertThat(cleared.path("conditionActive").asBoolean()).isFalse();
+        assertThat(alertHistory(id(surplusAlert, "id")).path("items").get(0)
+                .path("reasonCode").asText()).isEqualTo("CONDITION_CLEARED");
+        assertThat(alert(nearExpiry, "NEAR_EXPIRY").path("conditionActive").asBoolean()).isTrue();
+        assertThat(alert(blocked, "BLOCKED_STOCK").path("conditionActive").asBoolean()).isTrue();
+    }
+
+    @Test
+    void alertEpisodeCanBeReviewedWithoutChangingStockAndReopensOnlyAfterConditionClears() throws Exception {
+        UUID batchId = receive(productId, "ALERT-REVIEW", 10, TODAY, TODAY.plusDays(2));
+        long originalRevision = revision();
+        completeRun();
+        JsonNode first = alert(batchId, "NEAR_EXPIRY");
+        assertThat(first.path("episode").asInt()).isEqualTo(1);
+        assertThat(first.path("status").asText()).isEqualTo("OPEN");
+        assertThat(first.path("conditionActive").asBoolean()).isTrue();
+        completeRun();
+        assertThat(alerts("NEAR_EXPIRY", "OPEN").path("totalElements").asLong()).isEqualTo(1);
+
+        JsonNode acknowledged = review(first, "ACKNOWLEDGED", null);
+        assertThat(acknowledged.path("status").asText()).isEqualTo("ACKNOWLEDGED");
+        JsonNode resolved = review(acknowledged, "RESOLVED", "Discounted for quick sale");
+        assertThat(resolved.path("status").asText()).isEqualTo("RESOLVED");
+        assertThat(resolved.path("version").asLong()).isEqualTo(2);
+        assertThat(balance(batchId)).isEqualTo(10);
+        assertThat(revision()).isEqualTo(originalRevision);
+        assertThat(alertHistory(id(first, "id")).path("items").size()).isEqualTo(3);
+        completeRun();
+        assertThat(alert(batchId, "NEAR_EXPIRY").path("id").asText()).isEqualTo(first.path("id").asText());
+        assertThat(alert(batchId, "NEAR_EXPIRY").path("status").asText()).isEqualTo("RESOLVED");
+
+        database.sql("UPDATE inventory_batch SET available_quantity = 0 WHERE id = ?").param(batchId).update();
+        completeRun();
+        assertThat(alert(batchId, "NEAR_EXPIRY").path("conditionActive").asBoolean()).isFalse();
+        database.sql("UPDATE inventory_batch SET available_quantity = 10 WHERE id = ?").param(batchId).update();
+        clock.setInstant(INITIAL_TIME.plusSeconds(1));
+        completeRun();
+        JsonNode second = alert(batchId, "NEAR_EXPIRY");
+        assertThat(second.path("id").asText()).isNotEqualTo(first.path("id").asText());
+        assertThat(second.path("episode").asInt()).isEqualTo(2);
+        assertThat(second.path("status").asText()).isEqualTo("OPEN");
+    }
+
+    @Test
+    void alertReviewRejectsInvalidTransitionsAndStaleVersions() throws Exception {
+        UUID batchId = receive(productId, "ALERT-CONFLICT", 10, TODAY, TODAY.plusDays(1));
+        completeRun();
+        JsonNode first = alert(batchId, "NEAR_EXPIRY");
+        httpClient.perform(patch("/api/v1/alerts/{id}/review", id(first, "id"))
+                .contentType("application/json").content("{\"status\":\"RESOLVED\",\"note\":\"  \",\"version\":0}"))
+                .andExpect(status().isBadRequest());
+        JsonNode acknowledged = review(first, "ACKNOWLEDGED", null);
+        httpClient.perform(patch("/api/v1/alerts/{id}/review", id(first, "id"))
+                .contentType("application/json").content("{\"status\":\"RESOLVED\",\"note\":\"Reviewed\",\"version\":0}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+        JsonNode resolved = review(acknowledged, "RESOLVED", "Reviewed");
+        assertThat(review(resolved, "RESOLVED", "Reviewed")).isEqualTo(resolved);
+        httpClient.perform(patch("/api/v1/alerts/{id}/review", id(first, "id"))
+                .contentType("application/json").content("{\"status\":\"ACKNOWLEDGED\",\"version\":2}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_TRANSITION"));
+    }
+
+    private JsonNode alerts(String type, String status) throws Exception {
+        return data(httpClient.perform(get("/api/v1/alerts").param("type", type).param("status", status))
+                .andExpect(status().isOk()).andReturn());
+    }
+
+    private JsonNode alert(UUID batchId, String type) throws Exception {
+        return data(httpClient.perform(get("/api/v1/alerts").param("batchId", batchId.toString()).param("type", type))
+                .andExpect(status().isOk()).andReturn()).path("items").get(0);
+    }
+
+    private JsonNode review(JsonNode alert, String statusValue, String note) throws Exception {
+        var request = objectMapper.createObjectNode().put("status", statusValue).put("version", alert.path("version").asLong());
+        if (note != null) request.put("note", note);
+        return data(httpClient.perform(patch("/api/v1/alerts/{id}/review", id(alert, "id"))
+                .contentType("application/json").content(request.toString()))
+                .andExpect(status().isOk()).andReturn());
+    }
+
+    private JsonNode alertHistory(UUID alertId) throws Exception {
+        return data(httpClient.perform(get("/api/v1/alerts/{id}/history", alertId))
+                .andExpect(status().isOk()).andReturn());
     }
 
     @Test
@@ -306,6 +416,8 @@ class AnalysisControllerIntegrationTest {
         JsonNode previousRow = row(risk(productId), batchId);
         receive(productId, "NEW-SNAPSHOT", 10, TODAY, TODAY.plusDays(5));
         long auditCount = count("audit_event");
+        long alertCount = count("alert");
+        long reviewEventCount = count("alert_review_event");
 
         String trigger = "reject_risk_audit_" + UUID.randomUUID().toString().replace("-", "");
         database.sql("""
@@ -340,6 +452,8 @@ class AnalysisControllerIntegrationTest {
         assertThat(id(failure, "runId")).isNotEqualTo(id(previous, "runId"));
         assertThat(count("analysis_run")).isEqualTo(2);
         assertThat(count("risk_snapshot")).isEqualTo(1);
+        assertThat(count("alert")).isEqualTo(alertCount);
+        assertThat(count("alert_review_event")).isEqualTo(reviewEventCount);
         assertThat(count("audit_event")).isEqualTo(auditCount);
         assertThat(row(risk(productId), batchId)).isEqualTo(previousRow);
 

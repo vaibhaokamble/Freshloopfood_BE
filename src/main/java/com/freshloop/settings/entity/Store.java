@@ -24,6 +24,7 @@ public class Store {
     private Instant createdAt;
     @Column(length = 60)
     private String timezone;
+    private int nearExpiryDays;
     private long inventoryRevision;
     @Version
     private long version;

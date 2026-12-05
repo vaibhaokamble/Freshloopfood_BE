@@ -1,5 +1,20 @@
 # FreshLoop backend
 
+## Alert episodes and manager review
+
+Restart the backend to apply V009, then open **Risk Review → Alert queue**. Each successful analysis reconciles four conditions against the latest batch snapshots: NEAR_EXPIRY when a positive-stock batch expires in 1 through the configured number of store days, DATE_INELIGIBLE when expiry has been reached, BLOCKED_STOCK when the batch is blocked, and SURPLUS when an eligible batch has HIGH or CRITICAL forecast risk. The near-expiry cutoff comes from the store's current `near_expiry_days` setting (default 3). Analysis failure leaves the previous alert queue unchanged.
+
+Postman sequence with No Auth and base `http://localhost:8080/api/v1`:
+
+1. `POST /analysis-runs` with JSON `{}`. Expect **201 Created**. This publishes risk snapshots and alert changes together.
+2. `GET /alerts?status=OPEN&page=0&size=20`. Expect HTTP 200 with `{status,message,data}`; `data` contains `items,page,size,totalElements,totalPages`. The default queue shows episodes whose conditions are still active. Filter with `type=NEAR_EXPIRY`, `status=ACKNOWLEDGED`, or `includeClosed=true`. A `batchId` filter shows that batch's episodes, including cleared ones.
+3. Copy `data.items[0].id` and `version`. `PATCH /alerts/{alertId}/review` with `{"status":"ACKNOWLEDGED","version":0}` returns HTTP 200 and the updated alert. Then send `{"status":"RESOLVED","note":"Moved stock to the front display","version":1}` using its current version. A resolution note is required, at most 500 characters.
+4. `GET /alerts/{alertId}/history?page=0&size=20` shows newest-first detection, acknowledgment, manual resolution, and condition-cleared events. The disabled local-development actor identifies manual reviews; system events have actor `System`.
+
+Reviewing never changes quantity, price, or inventory revision. An old version returns 409 VERSION_CONFLICT. An invalid state transition returns 409 INVALID_TRANSITION. Retrying the identical resolved state/note returns the current record. A manually resolved episode stays resolved while its condition persists; after a successful analysis observes clearing, a later recurrence opens a new numbered episode. UUIDs remain in the API for linking but are hidden in the UI. Daily scheduling and the dashboard remain future modules.
+
+Trace `AlertController → ReviewAlertRequest → AlertReviewService → derived repositories`; generation calls `AlertConditionService` inside the same transaction as V008 snapshots. V009 stores UUID keyed episodes and immutable review events, with one active episode per store/batch/type.
+
 ## Demand analysis and Risk Review
 
 Restart the backend to apply V008, then open **Risk Review**. Run analysis manually to capture current positive physical stock and demand over the last seven complete store-local days. Today's sales, receiving and waste do not enter historical demand. Observation starts at the first receipt; zero-sale days count. No complete observation days means unavailable estimates, while fewer than seven gives low confidence.
@@ -12,7 +27,7 @@ Postman uses base `http://localhost:8080/api/v1`:
 4. Inspect captured sales, observation days, daily demand, expiry, prior expected FEFO allocations, surplus and estimated retail exposure. With demand 12/day, batches 40 expiring in two days and 60 in five days receive expected allocations 24 and 36; their surplus is 16 and 24. At price 30.00, total estimated retail exposure is 1200.00.
 5. After a stock/price change or store midnight, refresh metadata: the old generation is STALE. Run again for current inputs. A failed run preserves prior complete rows and records the failed attempt separately.
 
-Forecasting never changes stock or movements and never makes blocked, expired or inactive-product stock saleable. Such stock remains visible with unavailable estimates. This baseline does not correct for stockouts or promotions. Exposure uses captured selling price and is distinct from Waste's actual cost. Alert review, scheduling and dashboard are later modules.
+Forecasting never changes stock or movements and never makes blocked, expired or inactive-product stock saleable. Such stock remains visible with unavailable estimates. This baseline does not correct for stockouts or promotions. Exposure uses captured selling price and is distinct from Waste's actual cost. Alert review is described above; scheduling and dashboard are later modules.
 
 Trace the analysis controller, generation/read services, DemandForecast calculator and derived repositories under `com.freshloop.analysis`, then React `src/features/risk`. The single-instance execution lock and actor -> store publication locks protect runs and input consistency without handwritten repository queries. Multi-instance coordination remains future work. See [analysis plan](FreshLoop_Documents/16_RISK_ANALYSIS_IMPLEMENTATION_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md).
 

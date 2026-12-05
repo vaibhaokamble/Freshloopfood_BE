@@ -15,7 +15,7 @@ class AnalysisServiceTest {
         private final boolean inputsCaptured;
         private int failureCount;
         TimedOutGeneration(boolean inputsCaptured) {
-            super(null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null, null);
             this.inputsCaptured = inputsCaptured;
         }
         @Override public AnalysisRunResponse generate(AnalysisRun attempt) {

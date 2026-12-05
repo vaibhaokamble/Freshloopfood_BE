@@ -1,6 +1,7 @@
 package com.freshloop.analysis.service;
 
 import com.freshloop.analysis.entity.AnalysisRun;
+import com.freshloop.alert.service.AlertConditionService;
 import com.freshloop.analysis.entity.RiskSnapshot;
 import com.freshloop.analysis.repository.AnalysisRunRepository;
 import com.freshloop.analysis.repository.RiskSnapshotRepository;
@@ -20,6 +21,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -41,6 +43,7 @@ public class AnalysisGenerationService {
     private final SaleRepository saleRepository;
     private final AnalysisRunRepository analysisRunRepository;
     private final RiskSnapshotRepository riskSnapshotRepository;
+    private final AlertConditionService alertConditionService;
     private final AuditEventRepository auditEventRepository;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -76,6 +79,7 @@ public class AnalysisGenerationService {
         attempt.setCompletedAt(startedAt);
         analysisRunRepository.saveAndFlush(attempt);
         var forecasts = new HashMap<UUID, DemandForecast>();
+        var snapshots = new ArrayList<RiskSnapshot>();
         for (var batch : batches) {
             Product product = batch.getProduct();
             long salesUnits = salesByProduct.getOrDefault(product.getId(), 0L);
@@ -84,9 +88,12 @@ public class AnalysisGenerationService {
             var daysRemaining = Math.toIntExact(ChronoUnit.DAYS.between(date, batch.getExpiresOn()));
             var estimate = forecast.allocate(batch.getAvailableQuantity(), daysRemaining, product.getSellingPrice(),
                     product.isActive(), batch.getStatus());
-            riskSnapshotRepository.save(snapshot(attempt, batch, salesUnits, daysRemaining, estimate));
+            var snapshot = snapshot(attempt, batch, salesUnits, daysRemaining, estimate);
+            riskSnapshotRepository.save(snapshot);
+            snapshots.add(snapshot);
         }
         attempt.setCompletedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        alertConditionService.reconcile(attempt, snapshots, store.getNearExpiryDays());
         var response = AnalysisRunResponse.from(attempt);
         var audit = new AuditEvent();
         audit.setStoreId(storeId);

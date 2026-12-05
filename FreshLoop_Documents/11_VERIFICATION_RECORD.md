@@ -1,5 +1,11 @@
 # FreshLoop document verification record
 
+## Alert episodes and manager review — 5 December 2026
+
+`mvnw.cmd -o -ntp -B clean verify` passed **86 backend tests**, zero failures/errors/skips, against a new disposable PostgreSQL instance. V009 migrated cleanly and Hibernate schema validation passed. Three new integration methods exercised all four conditions, repeated runs without duplicate active episodes, acknowledge/resolve with required note, version and transition conflicts, unchanged stock/revision, immutable event history, automatic condition clearing and recurrence as episode 2. The existing failed-publication test now also confirms alert and review-event counts are unchanged after rollback. The three existing React formatter tests and `npm.cmd run build` passed.
+
+Connected browser checks used a separate disposable PostgreSQL database with synthetic near-expiry and blocked batches. The Alert queue showed both conditions. Acknowledge and note-based Resolve updated the drawer and displayed detection, acknowledgment and resolution history; the resolved-state filter returned the reviewed episode. The drawer showed business details without visible UUIDs. Width checks at 360, 768 and 1280 pixels found no document-level horizontal overflow; the temporary viewport was reset. QA servers and database were stopped. The user development database was not modified. Scheduling, dashboard, security, multi-instance run coordination, load testing and React component tests remain later work.
+
 ## Demand analysis — 5 December 2026
 
 Final `mvnw.cmd -o -ntp -B clean verify` passed **83 tests**, zero failures/errors/skips, against disposable PostgreSQL. This includes 17 exact-calculation cases, two timeout-coordinator cases and ten analysis integration methods, plus all 54 existing tests. Cases cover both FRD examples, cumulative recurring fractions, band boundaries, partial/zero/missing observation history, excluded stock, completed store-local days, snapshot persistence/restart, price/stock and midnight freshness, publication rollback preserving the last success, database filters/store scope, request bounds and competing manual runs.

@@ -2,7 +2,7 @@
 
 ## Current development state
 
-The owner deferred Spring Security on 4 December 2026. Implemented catalog, receiving, inventory, sales and waste routes accept unauthenticated calls and use the oldest store (ordered by creation time, then UUID). Login, roles, session cookies and CSRF requirements below describe the planned secured release. Analysis, risk, alerts and dashboard remain planned. The README documents the current Postman workflow.
+The owner deferred Spring Security on 4 December 2026. Implemented catalog, receiving, inventory, sales, waste, analysis, risk and alert routes accept unauthenticated calls and use the oldest store (ordered by creation time, then UUID). Login, roles, session cookies and CSRF requirements below describe the planned secured release. Scheduling and dashboard remain planned. The README documents the current Postman workflow.
 
 ## Conventions
 
@@ -50,6 +50,7 @@ Protected calls use the session cookie. All writes, including login/logout, incl
 | GET /risk | Latest complete snapshot page | ADMIN/MANAGER | 200 |
 | GET /alerts | Review queue | ADMIN/MANAGER | 200 |
 | PATCH /alerts/{id}/review | Acknowledge/resolve | ADMIN/MANAGER | 200 |
+| GET /alerts/{id}/history | Immutable review events | ADMIN/MANAGER | 200 |
 | GET /dashboard | Defined operational metrics | ADMIN/MANAGER | 200 |
 | GET /audit | Paginated audit events | ADMIN/MANAGER | 200 |
 | GET /settings | Store time and thresholds | ADMIN/MANAGER | 200 |
@@ -170,12 +171,12 @@ Batch status PATCH and GET /batches/{id}/status-changes are implemented for curr
 
 - Waste accepts batchId, quantity, reason, note. Response adds id, captured unitCost, totalCost, createdAt, and createdBy. It requires an idempotency key.
 - Batch status accepts {"status":"BLOCKED","reason":"Packaging inspection","version":2}. Stale version returns 409 VERSION_CONFLICT. Product lock and version are both checked.
-- Alert review accepts {"status":"RESOLVED","note":"Manager reviewed remaining stock","version":1}. Add a version field to alert storage for concurrent reviews. An identical terminal-state retry returns the current record. A conflicting state transition returns 409 INVALID_TRANSITION.
+- Alert review accepts {"status":"RESOLVED","note":"Manager reviewed remaining stock","version":1}. It uses the current alert version for concurrent reviews. An identical resolved-state/note retry returns the current record. A stale version returns 409 VERSION_CONFLICT; a conflicting transition returns 409 INVALID_TRANSITION.
 - Settings patch accepts {"nearExpiryDays":3,"version":1}. Timezone/currency/lookback are read-only during the first release to keep historical interpretation stable.
 
 ## Analysis, risk, and dashboard responses
 
-The demand-analysis increment implements POST /analysis-runs with an empty JSON object, GET /analysis-runs/latest and GET /risk. It does not implement scheduler, alert episodes/review or dashboard endpoints. All current routes retain the explicitly deferred local security model. POST returns wrapped HTTP/status 201 with the run; there is no Idempotency-Key because each successful call creates a fresh immutable generation. A running call returns 409 ANALYSIS_RUNNING and an unexpected generation failure returns 500 ANALYSIS_FAILED. Failed attempts are recorded separately after rollback and never replace the last complete generation.
+The demand-analysis increment implements POST /analysis-runs with an empty JSON object, GET /analysis-runs/latest and GET /risk. V009 adds alert episodes and review endpoints; scheduler and dashboard remain later. All current routes retain the explicitly deferred local security model. POST returns wrapped HTTP/status 201 with the run; there is no Idempotency-Key because each successful call creates a fresh immutable generation. A running call returns 409 ANALYSIS_RUNNING and an unexpected generation failure returns 500 ANALYSIS_FAILED. Failed attempts are recorded separately after rollback and never replace the last complete generation.
 
 Run fields are runId, businessDate, status (COMPLETE/FAILED), startedAt, completedAt, inputRevision, batchCount, windowStart, windowEndExclusive, policyVersion and errorCode. GET /analysis-runs/latest returns ApiResponse data `{businessDate,timezone,currentRevision,analysisState,freshness,lastSuccessfulRun,lastAttempt}`. analysisState reflects the latest attempt (NOT_RUN/COMPLETE/FAILED); freshness describes the last complete generation (NOT_RUN/FRESH/STALE). Missing runs are null. A changed inventory revision or store business date makes the result stale, even if no stock changed at midnight.
 
@@ -186,6 +187,14 @@ Rows capture batchId, productId, productName, sku, unit, productActive, batchCod
 POST /analysis-runs takes an empty JSON object and returns runId, businessDate, status, completedAt, inputRevision, and batchCount. The synchronous endpoint has a bounded timeout. A failed analysis returns 500 ANALYSIS_FAILED with correlation ID, and latest-run metadata explains the last successful generation remains available. Current lock contention returns 409 ANALYSIS_RUNNING.
 
 Risk page metadata includes runId, generatedAt, freshness FRESH/STALE, observation window, policyVersion, and analysisState. A row contains batchId, productId, quantity, daysRemaining, observedDays, salesUnits, averageDailyDemand, expectedUnits, surplusUnits, riskPercent, retailExposure, band, confidence, and eligibility. Unavailable estimates are null, with a visible reason.
+
+## Alert episodes and reviews (implemented V009)
+
+Every successful POST /analysis-runs reconciles NEAR_EXPIRY (days remaining 1..near_expiry_days), DATE_INELIGIBLE (days remaining <=0), BLOCKED_STOCK (blocked batch) and SURPLUS (eligible batch with HIGH/CRITICAL risk). Only positive-stock batches enter analysis. Failed generations leave alerts and review history unchanged. Multiple conditions may apply to one batch, each with its own episode. An active condition has one episode; reanalysis updates its captured batch facts and last-seen time. Manual resolution stays resolved while the condition persists. A clearing run closes it, and recurrence starts the next episode number.
+
+GET /alerts accepts optional `type`, `status`, `batchId`, `includeClosed=false`, `page=0`, `size=20` (1..100). Type and status are validated. The default returns active-condition episodes, including manually resolved ones. `includeClosed=true` includes cleared episodes. A batchId lookup includes all episodes for that batch. Results are newest opened first and wrapped under `data` as `{items,page,size,totalElements,totalPages}`. Each item has id, batchId, productName, sku, batchCode, expiresOn, quantity, riskBand, type, episode, status, conditionActive, openedAt, lastSeenAt, resolvedAt, resolutionNote and version.
+
+PATCH /alerts/{id}/review accepts `{"status":"ACKNOWLEDGED","version":0}` or `{"status":"RESOLVED","note":"Moved to front display","version":1}`. Resolution requires a nonblank note of at most 500 characters. OPEN -> ACKNOWLEDGED/RESOLVED and ACKNOWLEDGED -> RESOLVED are valid while the condition is active. The same resolved status and note may be retried safely; other terminal transitions return 409 INVALID_TRANSITION. Stale version returns 409 VERSION_CONFLICT. Review changes neither stock nor revision. Unknown/other-store ID returns 404. GET /alerts/{id}/history returns newest-first immutable detection, manual action and clearing events with actor label, note, from/to status and reason code. Both endpoints use normal ApiResponse wrappers.
 
 Dashboard response contains businessDate, timezone, activeProducts, saleableBatches, nearExpiryBatches, todaySalesValue, wasteCostValue, wasteDateFrom, wasteDateTo, unresolvedAlerts, retailExposure, exposureGeneratedAt, exposureFreshness, and lastAnalysis. Values have the meanings in FRD. Cost and exposure are separate money fields. Missing analysis gives null exposure and NOT_RUN freshness.
 

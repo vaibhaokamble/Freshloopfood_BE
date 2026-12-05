@@ -65,7 +65,7 @@ Executed on 4 December 2026: all 13 SaleControllerIntegrationTest methods passed
 
 ## Forecast and date cases
 
-Implemented/verified on 5 December 2026: 17 calculator cases, two coordinator timeout cases and ten analysis integration cases passed in the full 83-test suite. Connected browser checks covered generation/detail, explicit no-history/zero-sales/blocked states, failed generation preserving the previous result, stale price refresh, product/band/empty filters, saved results after reload, hidden UUIDs and 360/768/1280 layouts. Final assertions confirmed calculated values and unchanged reconciled stock. Three frontend formatter tests and production build passed. See the verification record for evidence and remaining scope; alert/scheduler/dashboard cases remain later work.
+Implemented/verified on 5 December 2026: 17 calculator cases, two coordinator timeout cases and ten analysis integration cases passed in the earlier 83-test suite. Connected browser checks covered generation/detail, explicit no-history/zero-sales/blocked states, failed generation preserving the previous result, stale price refresh, product/band/empty filters, saved results after reload, hidden UUIDs and 360/768/1280 layouts. Final assertions confirmed calculated values and unchanged reconciled stock. Three frontend formatter tests and production build passed. V009 adds three alert integration cases; the full suite now passes 86 tests. Scheduling/dashboard remain later work.
 
 - T22 Q=100, d=5, D=12, price=30. Assert expected 60, surplus 40, risk 40%, exposure 1200.00.
 - T23 batches 40 at d=2 and 60 at d=5, D=12. Assert expected 24 and 36, surplus 16 and 24, total exposure 1200.00 at price 30. Demand allocation is counted once.
@@ -77,6 +77,8 @@ Implemented/verified on 5 December 2026: 17 calculator cases, two coordinator ti
 - T29 change stock or selling price after analysis and verify STALE. Run analysis again and verify fresh revision. Fail mid-run and verify readers still see the previous complete generation.
 
 ## Alert and waste cases
+
+V009 alert review was verified on 5 December 2026. T30 repeated runs retained one active episode; a cleared condition followed by recurrence opened episode 2. T31 acknowledgment and note-based resolution recorded immutable history without changing stock/revision, and identical resolution retry returned the current result. T32 successful generation automatically closed a cleared condition; stale versions and invalid transitions returned 409. A forced analysis audit failure rolled back new alert/review rows with the generation. All four types were exercised. Connected UI checks covered review and history, filtering, hidden UUIDs, and 360/768/1280 layouts. The final 86-test backend suite, three frontend formatter tests, and production build passed.
 
 Waste verification on 4 December 2026: 14 integration methods passed in the 54-test backend suite. Actual API writes cover cost snapshots, negative ledger reconciliation, retries, concurrency with sales, rollback, validation, zero cost/overflow, history and store isolation. Connected browser checks passed for required OTHER notes, explicit disposal review, expired/blocked/inactive stock, lost-response recovery with navigation guard, detail/ledger links, history filters, actor labels, no visible UUIDs, reload persistence and responsive widths 360/768/1280. Three QA waste events reconciled their costs, movement links and balances. Alert cases below remain planned. See the verification record for executed evidence and limits.
 
