@@ -12,7 +12,7 @@ import com.freshloop.inventory.response.ReceiptResponse;
 import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.audit.entity.AuditEvent;
 import com.freshloop.shared.audit.repository.AuditEventRepository;
-import com.freshloop.shared.audit.repository.DevelopmentActorRepository;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.error.ApiException;
 import com.freshloop.shared.idempotency.entity.IdempotencyRecord;
 import com.freshloop.shared.idempotency.repository.IdempotencyRecordRepository;
@@ -36,7 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class ReceivingService {
     private final StoreService storeService;
-    private final DevelopmentActorRepository developmentActorRepository;
+    private final CurrentActorService currentActorService;
     private final ProductRepository productRepository;
     private final SupplierRepository supplierRepository;
     private final ReceiptRepository receiptRepository;
@@ -52,7 +52,8 @@ public class ReceivingService {
 
     public ReceivingContext getReceivingContext() {
         var zoneId = storeService.getStoreZoneId();
-        return new ReceivingContext(zoneId.getId(), LocalDate.now(applicationClock.withZone(zoneId)), "Local development");
+        return new ReceivingContext(zoneId.getId(), LocalDate.now(applicationClock.withZone(zoneId)),
+                currentActorService.authenticatedUser().map(user -> user.username()).orElse("Local development"));
     }
 
     private String hashPayload(CreateReceiptRequest createReceiptRequest) {
@@ -79,9 +80,7 @@ public class ReceivingService {
         String payloadHash = hashPayload(normalizedRequest);
 
         // Locking the actor serializes this actor's retry checks before any product lock is acquired.
-        var actor = developmentActorRepository.findByStoreIdAndUsername(
-                storeId, "local-development-" + storeId).orElseThrow(() ->
-                new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ACTOR_UNAVAILABLE", "Initialize the development actor first."));
+        var actor = currentActorService.lockActor(storeId);
         var previous = idempotencyRecordRepository.findByStoreIdAndUserIdAndOperationAndRequestKey(
                 storeId, actor.getId(), "RECEIVE_STOCK", idempotencyKey);
         if (previous.isPresent()) {
@@ -155,7 +154,7 @@ public class ReceivingService {
         }
         storeService.increaseInventoryRevision(storeId);
 
-        var receiptResponse = ReceiptResponse.from(receipt, batch);
+        var receiptResponse = ReceiptResponse.from(receipt, batch, currentActorService.actorLabel(receipt.getCreatedBy()));
         String responseJson = objectMapper.writeValueAsString(receiptResponse);
         var auditEvent = new AuditEvent();
         auditEvent.setStoreId(storeId);
@@ -185,6 +184,6 @@ public class ReceivingService {
         var receipt = receiptRepository.findByStoreIdAndId(storeId, receiptId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Receipt not found."));
         var batch = inventoryBatchRepository.findByStoreIdAndReceiptId(storeId, receiptId).orElseThrow();
-        return ReceiptResponse.from(receipt, batch);
+        return ReceiptResponse.from(receipt, batch, currentActorService.actorLabel(receipt.getCreatedBy()));
     }
 }

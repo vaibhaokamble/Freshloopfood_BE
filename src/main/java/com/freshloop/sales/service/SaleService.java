@@ -16,7 +16,7 @@ import com.freshloop.sales.response.SaleResponse;
 import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.audit.entity.AuditEvent;
 import com.freshloop.shared.audit.repository.AuditEventRepository;
-import com.freshloop.shared.audit.repository.DevelopmentActorRepository;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.error.ApiException;
 import com.freshloop.shared.idempotency.entity.IdempotencyRecord;
 import com.freshloop.shared.idempotency.repository.IdempotencyRecordRepository;
@@ -45,7 +45,7 @@ public class SaleService {
     private final ProductRepository productRepository;
     private final InventoryBatchRepository inventoryBatchRepository;
     private final StockMovementRepository stockMovementRepository;
-    private final DevelopmentActorRepository developmentActorRepository;
+    private final CurrentActorService currentActorService;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final AuditEventRepository auditEventRepository;
     private final SaleRepository saleRepository;
@@ -73,8 +73,7 @@ public class SaleService {
         }
         UUID storeId = storeService.getStoreId();
         String payloadHash = hashPayload(createSaleRequest);
-        var actor = developmentActorRepository.findByStoreIdAndUsername(storeId, "local-development-"+storeId)
-                .orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ACTOR_UNAVAILABLE", "Initialize the development actor first."));
+        var actor = currentActorService.lockActor(storeId);
         var previous = idempotencyRecordRepository.findByStoreIdAndUserIdAndOperationAndRequestKey(storeId, actor.getId(), "RECORD_SALE", idempotencyKey);
         if (previous.isPresent()) {
             if (!previous.get().getPayloadHash().equals(payloadHash)) throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "This request key was used with different sale details. Retry the original details or start a new sale.");
@@ -131,7 +130,7 @@ public class SaleService {
             remainingQuantity -= allocatedQuantity;
         }
         storeService.increaseInventoryRevision(storeId);
-        var saleResponse = SaleResponse.from(sale, allocations);
+        var saleResponse = SaleResponse.from(sale, allocations, currentActorService.actorLabel(sale.getCreatedBy()));
         String responseJson = objectMapper.writeValueAsString(saleResponse);
         var auditEvent = new AuditEvent();
         auditEvent.setStoreId(storeId);
@@ -162,7 +161,7 @@ public class SaleService {
         var allocations = saleAllocationRepository.findByStoreIdAndSaleIdOrderByAllocationOrderAsc(storeId, saleId).stream()
                 .map(allocation -> new SaleResponse.AllocationResponse(allocation.getBatchId().toString(),
                         allocation.getBatch().getBatchCode(), allocation.getQuantity())).toList();
-        return SaleResponse.from(sale, allocations);
+        return SaleResponse.from(sale, allocations, currentActorService.actorLabel(sale.getCreatedBy()));
     }
 
     @Transactional(readOnly = true)
@@ -201,6 +200,6 @@ public class SaleService {
         UUID storeId = storeService.getStoreId();
         return SalePageResponse.from(productId == null
                 ? saleRepository.findByStoreIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(storeId,start,end,pageable)
-                : saleRepository.findByStoreIdAndProductIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(storeId,productId,start,end,pageable));
+                : saleRepository.findByStoreIdAndProductIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(storeId,productId,start,end,pageable), currentActorService::actorLabel);
     }
 }

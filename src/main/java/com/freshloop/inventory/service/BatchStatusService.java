@@ -8,7 +8,7 @@ import com.freshloop.inventory.response.BatchStatusChangeDetails;
 import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.audit.entity.AuditEvent;
 import com.freshloop.shared.audit.repository.AuditEventRepository;
-import com.freshloop.shared.audit.repository.DevelopmentActorRepository;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.error.ApiException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -23,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class BatchStatusService {
     private final StoreService storeService;
-    private final DevelopmentActorRepository developmentActorRepository;
+    private final CurrentActorService currentActorService;
     private final ProductRepository productRepository;
     private final InventoryBatchRepository inventoryBatchRepository;
     private final AuditEventRepository auditEventRepository;
@@ -33,8 +33,7 @@ public class BatchStatusService {
     @Transactional(timeout = 10)
     public BatchResponse updateBatchStatus(UUID batchId, UpdateBatchStatusRequest updateBatchStatusRequest) {
         UUID storeId = storeService.getStoreId();
-        var actor = developmentActorRepository.findByStoreIdAndUsername(storeId, "local-development-"+storeId)
-                .orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ACTOR_UNAVAILABLE", "Initialize the development actor first."));
+        var actor = currentActorService.lockActor(storeId);
         // A projection avoids caching batch state before waiting for the inventory product lock.
         var batchReference = inventoryBatchRepository.findReferenceByStoreIdAndId(storeId, batchId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Batch not found."));

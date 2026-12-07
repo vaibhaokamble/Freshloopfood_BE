@@ -8,6 +8,7 @@ import com.freshloop.analysis.response.AnalysisRunResponse;
 import com.freshloop.analysis.response.RiskPageResponse;
 import com.freshloop.analysis.response.RiskResponse;
 import com.freshloop.settings.repository.StoreRepository;
+import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.error.ApiException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RiskReviewService {
     private static final Set<String> BANDS = Set.of("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL", "UNAVAILABLE");
     private final StoreRepository storeRepository;
+    private final StoreService storeService;
     private final AnalysisRunRepository analysisRunRepository;
     private final RiskSnapshotRepository riskSnapshotRepository;
     private final Clock clock;
@@ -56,7 +58,7 @@ public class RiskReviewService {
     }
 
     private StoreRepository.StoreReference currentStore() {
-        return storeRepository.findFirstByOrderByCreatedAtAscIdAsc().orElseThrow(() ->
+        return storeRepository.findStoreReferenceById(storeService.getStoreId()).orElseThrow(() ->
                 new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first."));
     }
 

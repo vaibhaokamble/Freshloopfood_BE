@@ -19,11 +19,12 @@ public class DailyAnalysisScheduler {
 
     @Scheduled(cron = "0 * * * * *")
     public void runScheduledAnalysisIfDue() {
-        var store = storeRepository.findFirstByOrderByCreatedAtAscIdAsc();
-        if (store.isEmpty()) return;
-        var localTime = LocalDateTime.ofInstant(clock.instant(), ZoneId.of(store.get().getTimezone()));
-        if (localTime.getHour() == 6 && localTime.getMinute() == 0) {
-            if (analysisService.runScheduled()) log.info("Daily analysis completed for {}", localTime.toLocalDate());
+        for (var store : storeRepository.findAllByOrderByCreatedAtAscIdAsc()) {
+            var localTime = LocalDateTime.ofInstant(clock.instant(), ZoneId.of(store.getTimezone()));
+            if (localTime.getHour() == 6 && localTime.getMinute() == 0) {
+                if (analysisService.runScheduled(store.getId()))
+                    log.info("Daily analysis completed for store {} on {}", store.getId(), localTime.toLocalDate());
+            }
         }
     }
 }

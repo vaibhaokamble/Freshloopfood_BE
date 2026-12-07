@@ -6,7 +6,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Column;
 import jakarta.persistence.Version;
+import java.sql.Types;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
@@ -21,6 +23,10 @@ public class Store {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+    private String name;
+    @JdbcTypeCode(Types.CHAR)
+    @Column(length = 3, nullable = false)
+    private String currency;
     private Instant createdAt;
     @Column(length = 60)
     private String timezone;

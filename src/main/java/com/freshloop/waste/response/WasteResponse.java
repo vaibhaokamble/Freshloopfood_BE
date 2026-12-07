@@ -8,11 +8,11 @@ public record WasteResponse(String id, String batchId, String productId, String 
         @JsonProperty("sku") String stockKeepingUnit, String unit, String batchCode, long quantity,
         String reason, String note, String unitCost, String totalCost, Instant createdAt, String createdBy,
         String actorLabel) {
-    public static WasteResponse from(WasteEvent wasteEvent) {
+    public static WasteResponse from(WasteEvent wasteEvent, String actorLabel) {
         return new WasteResponse(wasteEvent.getId().toString(), wasteEvent.getBatchId().toString(),
                 wasteEvent.getProductId().toString(), wasteEvent.getProductName(), wasteEvent.getStockKeepingUnit(),
                 wasteEvent.getUnit(), wasteEvent.getBatchCode(), wasteEvent.getQuantity(), wasteEvent.getReason(),
                 wasteEvent.getNote(), wasteEvent.getUnitCost().toPlainString(), wasteEvent.getTotalCost().toPlainString(),
-                wasteEvent.getCreatedAt(), wasteEvent.getCreatedBy().toString(), "Local development");
+                wasteEvent.getCreatedAt(), wasteEvent.getCreatedBy().toString(), actorLabel);
     }
 }

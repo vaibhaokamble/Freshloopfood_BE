@@ -1,6 +1,7 @@
 package com.freshloop.inventory.controller;
 
 import com.freshloop.inventory.response.BatchPageResponse;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.inventory.response.BatchResponse;
 import com.freshloop.inventory.response.MovementPageResponse;
 import com.freshloop.inventory.service.InventoryService;
@@ -25,6 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class InventoryController {
     private final InventoryService inventoryService;
     private final BatchStatusService batchStatusService;
+    private final CurrentActorService currentActorService;
+
+    private boolean clerk() {
+        return currentActorService.authenticatedUser().map(user -> "CLERK".equals(user.role())).orElse(false);
+    }
 
     @GetMapping
     public ApiResponse<BatchPageResponse> listBatches(
@@ -33,13 +39,16 @@ public class InventoryController {
             @RequestParam(defaultValue = "false") boolean includeEmpty,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return new ApiResponse<>(200, "Batches retrieved successfully.",
-                inventoryService.listBatches(productId, status, includeEmpty, page, size));
+        var result = inventoryService.listBatches(productId, status, includeEmpty, page, size);
+        if (clerk()) result = new BatchPageResponse(result.items().stream().map(BatchResponse::withoutCost).toList(),
+                result.page(), result.size(), result.totalElements(), result.totalPages());
+        return new ApiResponse<>(200, "Batches retrieved successfully.", result);
     }
 
     @GetMapping("/{batchId}")
     public ApiResponse<BatchResponse> getBatch(@PathVariable UUID batchId) {
-        return new ApiResponse<>(200, "Batch retrieved successfully.", inventoryService.getBatch(batchId));
+        var result = inventoryService.getBatch(batchId);
+        return new ApiResponse<>(200, "Batch retrieved successfully.", clerk() ? result.withoutCost() : result);
     }
 
     @GetMapping("/{batchId}/movements")

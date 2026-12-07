@@ -14,7 +14,7 @@ import com.freshloop.settings.repository.StoreRepository;
 import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.audit.entity.AuditEvent;
 import com.freshloop.shared.audit.repository.AuditEventRepository;
-import com.freshloop.shared.audit.repository.DevelopmentActorRepository;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.error.ApiException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -38,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 public class AnalysisGenerationService {
     private final StoreService storeService;
     private final StoreRepository storeRepository;
-    private final DevelopmentActorRepository developmentActorRepository;
+    private final CurrentActorService currentActorService;
     private final InventoryBatchRepository inventoryBatchRepository;
     private final SaleRepository saleRepository;
     private final AnalysisRunRepository analysisRunRepository;
@@ -50,20 +50,17 @@ public class AnalysisGenerationService {
 
     @Transactional(timeout = 30)
     public AnalysisRunResponse generate(AnalysisRun attempt) {
-        return generateInternal(attempt, "MANUAL", false);
+        return generateInternal(attempt, storeService.getStoreId(), "MANUAL", false);
     }
 
     @Transactional(timeout = 30)
-    public AnalysisRunResponse generateScheduled(AnalysisRun attempt) {
-        return generateInternal(attempt, "SCHEDULED", true);
+    public AnalysisRunResponse generateScheduled(AnalysisRun attempt, UUID storeId) {
+        return generateInternal(attempt, storeId, "SCHEDULED", true);
     }
 
-    private AnalysisRunResponse generateInternal(AnalysisRun attempt, String triggerType, boolean skipCompletedDay) {
-        UUID storeId = storeService.getStoreId();
+    private AnalysisRunResponse generateInternal(AnalysisRun attempt, UUID storeId, String triggerType, boolean skipCompletedDay) {
         // Writers lock the actor before the store. Acquiring them in the same order also covers the audit FK.
-        var actor = developmentActorRepository.findByStoreIdAndUsername(storeId, "local-development-" + storeId)
-                .orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ACTOR_UNAVAILABLE",
-                        "Initialize the development actor first."));
+        var actor = currentActorService.lockActor(storeId);
         var store = storeRepository.findById(storeId).orElseThrow(() ->
                 new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first."));
         var zone = ZoneId.of(store.getTimezone());

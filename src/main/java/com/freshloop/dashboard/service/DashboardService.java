@@ -9,6 +9,7 @@ import com.freshloop.inventory.repository.InventoryBatchRepository;
 import com.freshloop.sales.entity.Sale;
 import com.freshloop.sales.repository.SaleRepository;
 import com.freshloop.settings.repository.StoreRepository;
+import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.error.ApiException;
 import com.freshloop.waste.entity.WasteEvent;
 import com.freshloop.waste.repository.WasteEventRepository;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class DashboardService {
     private final StoreRepository storeRepository;
+    private final StoreService storeService;
     private final ProductRepository productRepository;
     private final InventoryBatchRepository inventoryBatchRepository;
     private final SaleRepository saleRepository;
@@ -39,7 +41,7 @@ public class DashboardService {
     private final Clock clock;
 
     public DashboardResponse getDashboard(LocalDate requestedFrom, LocalDate requestedTo) {
-        var store = storeRepository.findFirstByOrderByCreatedAtAscIdAsc().orElseThrow(() ->
+        var store = storeRepository.findStoreReferenceById(storeService.getStoreId()).orElseThrow(() ->
                 new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first."));
         ZoneId zone = ZoneId.of(store.getTimezone());
         LocalDate today = LocalDate.ofInstant(clock.instant(), zone);

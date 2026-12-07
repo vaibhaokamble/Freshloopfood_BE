@@ -7,7 +7,7 @@ import com.freshloop.inventory.repository.StockMovementRepository;
 import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.audit.entity.AuditEvent;
 import com.freshloop.shared.audit.repository.AuditEventRepository;
-import com.freshloop.shared.audit.repository.DevelopmentActorRepository;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.error.ApiException;
 import com.freshloop.shared.idempotency.entity.IdempotencyRecord;
 import com.freshloop.shared.idempotency.repository.IdempotencyRecordRepository;
@@ -40,7 +40,7 @@ public class WasteService {
     private static final BigDecimal MAX_TOTAL_COST = new BigDecimal("999999999999.99");
 
     private final StoreService storeService;
-    private final DevelopmentActorRepository developmentActorRepository;
+    private final CurrentActorService currentActorService;
     private final ProductRepository productRepository;
     private final InventoryBatchRepository inventoryBatchRepository;
     private final WasteEventRepository wasteEventRepository;
@@ -66,9 +66,7 @@ public class WasteService {
                 createWasteRequest.reason(), note.isEmpty() ? null : note);
         String payloadHash = hashPayload(normalizedRequest);
         UUID storeId = storeService.getStoreId();
-        UUID actorId = developmentActorRepository.findByStoreIdAndUsername(storeId, "local-development-" + storeId)
-                .orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ACTOR_UNAVAILABLE",
-                        "Initialize the development actor first.")).getId();
+        UUID actorId = currentActorService.lockActor(storeId).getId();
         var previous = idempotencyRecordRepository.findByStoreIdAndUserIdAndOperationAndRequestKey(
                 storeId, actorId, RECORD_WASTE, idempotencyKey);
         if (previous.isPresent()) {
@@ -132,7 +130,7 @@ public class WasteService {
         stockMovementRepository.save(movement);
         storeService.increaseInventoryRevision(storeId);
 
-        var wasteResponse = WasteResponse.from(wasteEvent);
+        var wasteResponse = WasteResponse.from(wasteEvent, currentActorService.actorLabel(wasteEvent.getCreatedBy()));
         String responseJson = objectMapper.writeValueAsString(wasteResponse);
         var auditEvent = new AuditEvent();
         auditEvent.setStoreId(storeId);
@@ -159,7 +157,7 @@ public class WasteService {
     @Transactional(readOnly = true)
     public WasteResponse getWaste(UUID wasteEventId) {
         return wasteEventRepository.findByStoreIdAndId(storeService.getStoreId(), wasteEventId)
-                .map(WasteResponse::from)
+                .map(event -> WasteResponse.from(event, currentActorService.actorLabel(event.getCreatedBy())))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Waste event not found."));
     }
 
@@ -186,7 +184,7 @@ public class WasteService {
         return WastePageResponse.from(productId == null
                 ? wasteEventRepository.findByStoreIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(storeId, start, end, pageable)
                 : wasteEventRepository.findByStoreIdAndProductIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
-                        storeId, productId, start, end, pageable));
+                    storeId, productId, start, end, pageable), currentActorService::actorLabel);
     }
 
     private String hashPayload(CreateWasteRequest createWasteRequest) {

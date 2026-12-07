@@ -8,7 +8,7 @@ import com.freshloop.alert.response.AlertPageResponse;
 import com.freshloop.alert.response.AlertResponse;
 import com.freshloop.alert.response.AlertReviewHistoryResponse;
 import com.freshloop.settings.service.StoreService;
-import com.freshloop.shared.audit.repository.DevelopmentActorRepository;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.error.ApiException;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -28,7 +28,7 @@ public class AlertReviewService {
     private static final Set<String> TYPES = Set.of("NEAR_EXPIRY", "DATE_INELIGIBLE", "BLOCKED_STOCK", "SURPLUS");
     private static final Set<String> STATUSES = Set.of("OPEN", "ACKNOWLEDGED", "RESOLVED");
     private final StoreService storeService;
-    private final DevelopmentActorRepository developmentActorRepository;
+    private final CurrentActorService currentActorService;
     private final AlertRepository alertRepository;
     private final AlertReviewEventRepository alertReviewEventRepository;
     private final AlertConditionService alertConditionService;
@@ -64,9 +64,7 @@ public class AlertReviewService {
     @Transactional(timeout = 10)
     public AlertResponse review(UUID alertId, ReviewAlertRequest reviewAlertRequest) {
         UUID storeId = storeService.getStoreId();
-        var actor = developmentActorRepository.findByStoreIdAndUsername(storeId, "local-development-" + storeId)
-                .orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ACTOR_UNAVAILABLE",
-                        "Initialize the development actor first."));
+        var actor = currentActorService.lockActor(storeId);
         Alert alert = alertRepository.findByStoreIdAndId(storeId, alertId).orElseThrow(() ->
                 new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Alert not found."));
         String requestedStatus = reviewAlertRequest.status();
@@ -105,7 +103,8 @@ public class AlertReviewService {
                 new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Alert not found."));
         var pageable = pageRequest(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         var events = alertReviewEventRepository.findByStoreIdAndAlertId(storeId, alertId, pageable);
-        return new AlertReviewHistoryResponse(events.map(AlertReviewHistoryResponse.Item::from).getContent(),
+        return new AlertReviewHistoryResponse(events.map(event -> AlertReviewHistoryResponse.Item.from(event,
+                event.getActorId() == null ? "System" : currentActorService.actorLabel(event.getActorId()))).getContent(),
                 page, size, events.getTotalElements(), events.getTotalPages());
     }
 

@@ -3,6 +3,7 @@ package com.freshloop.analysis.service;
 import com.freshloop.analysis.entity.AnalysisRun;
 import com.freshloop.analysis.response.AnalysisRunResponse;
 import com.freshloop.shared.error.ApiException;
+import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,14 +49,14 @@ public class AnalysisService {
         }
     }
 
-    public boolean runScheduled() {
+    public boolean runScheduled(UUID storeId) {
         if (!executionLock.tryLock()) {
             log.info("Scheduled analysis skipped because another analysis is running");
             return false;
         }
         var attempt = new AnalysisRun();
         try {
-            return generationService.generateScheduled(attempt) != null;
+            return generationService.generateScheduled(attempt, storeId) != null;
         } catch (RuntimeException exception) {
             log.error("Scheduled analysis failed for store {}", attempt.getStoreId(), exception);
             if (attempt.getStartedAt() != null) {

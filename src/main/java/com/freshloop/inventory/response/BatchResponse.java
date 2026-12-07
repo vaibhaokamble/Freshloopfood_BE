@@ -8,6 +8,10 @@ public record BatchResponse(String id, String productId, String productName, Str
         String receiptId, String supplierName, String batchCode, long receivedQuantity,
         long availableQuantity, String unitCost, LocalDate receivedOn, LocalDate expiresOn,
         String status, String eligibility, long version, Instant createdAt) {
+    public BatchResponse withoutCost() {
+        return new BatchResponse(id, productId, productName, sku, unit, receiptId, supplierName, batchCode,
+                receivedQuantity, availableQuantity, null, receivedOn, expiresOn, status, eligibility, version, createdAt);
+    }
     public static BatchResponse from(InventoryBatch batch, LocalDate today) {
         String eligibility = "ELIGIBLE";
         if (!batch.getProduct().isActive()) eligibility = "PRODUCT_INACTIVE";

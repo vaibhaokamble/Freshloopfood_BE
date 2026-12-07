@@ -1,6 +1,7 @@
 package com.freshloop.supplier.controller;
 
 import com.freshloop.shared.error.ApiException;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.response.ApiResponse;
 import com.freshloop.supplier.request.CreateSupplierRequest;
 import com.freshloop.supplier.request.UpdateSupplierRequest;
@@ -35,6 +36,7 @@ public class SupplierController {
     private final SupplierService supplierService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
+    private final CurrentActorService currentActorService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<SupplierResponse>> createSupplier(
@@ -51,6 +53,12 @@ public class SupplierController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "name") String sort) {
         var supplierPageResponse = supplierService.listSuppliers(searchText, page, size, sort);
+        if (currentActorService.authenticatedUser().map(user -> "CLERK".equals(user.role())).orElse(false)) {
+            supplierPageResponse = new SupplierPageResponse(
+                    supplierPageResponse.items().stream().map(SupplierResponse::withoutContact).toList(),
+                    supplierPageResponse.page(), supplierPageResponse.size(),
+                    supplierPageResponse.totalElements(), supplierPageResponse.totalPages());
+        }
         return ResponseEntity.ok(new ApiResponse<>(HttpStatus.OK.value(),
                 "Suppliers retrieved successfully.", supplierPageResponse));
     }

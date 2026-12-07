@@ -1,6 +1,7 @@
 package com.freshloop.settings.service;
 
 import com.freshloop.settings.repository.StoreRepository;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.shared.error.ApiException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -13,14 +14,16 @@ import java.time.ZoneId;
 @RequiredArgsConstructor
 public class StoreService {
     private final StoreRepository storeRepository;
+    private final CurrentActorService currentActorService;
 
     public UUID getStoreId() {
-        return storeRepository.findFirstByOrderByCreatedAtAscIdAsc().orElseThrow(() ->
-                new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first.")).getId();
+        return currentActorService.authenticatedUser().map(user -> user.storeId()).orElseGet(() ->
+                storeRepository.findFirstByOrderByCreatedAtAscIdAsc().orElseThrow(() ->
+                new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first.")).getId());
     }
 
     public ZoneId getStoreZoneId() {
-        return ZoneId.of(storeRepository.findFirstByOrderByCreatedAtAscIdAsc().orElseThrow(() ->
+        return ZoneId.of(storeRepository.findStoreReferenceById(getStoreId()).orElseThrow(() ->
                 new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "STORE_UNAVAILABLE", "Initialize the store first.")).getTimezone());
     }
 

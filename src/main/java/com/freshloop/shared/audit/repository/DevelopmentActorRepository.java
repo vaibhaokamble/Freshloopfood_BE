@@ -10,4 +10,6 @@ import org.springframework.data.repository.Repository;
 public interface DevelopmentActorRepository extends Repository<DevelopmentActor, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<DevelopmentActor> findByStoreIdAndUsername(UUID storeId, String username);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<DevelopmentActor> findByStoreIdAndId(UUID storeId, UUID id);
 }

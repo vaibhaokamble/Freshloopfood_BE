@@ -20,10 +20,15 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 @RestControllerAdvice
 @Slf4j
 public class ApiExceptionHandler {
+    @ExceptionHandler(org.springframework.mail.MailException.class)
+    ResponseEntity<ApiError> handleMailFailure() {
+        return ResponseEntity.status(503).body(ApiError.of("MAIL_UNAVAILABLE",
+                "Email delivery is unavailable. Try again later.", List.of()));
+    }
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ApiError> handleApiException(ApiException exception) {
         return ResponseEntity.status(exception.getStatus())
-                .body(ApiError.of(exception.getCode(), exception.getMessage(), List.of()));
+                .body(ApiError.of(exception.getCode(), exception.getMessage(), exception.getFieldErrors()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

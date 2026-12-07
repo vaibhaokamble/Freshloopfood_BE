@@ -4,6 +4,7 @@ import com.freshloop.inventory.repository.InventoryBatchRepository;
 import com.freshloop.inventory.repository.StockMovementRepository;
 import com.freshloop.inventory.response.BatchPageResponse;
 import com.freshloop.inventory.response.BatchResponse;
+import com.freshloop.auth.service.CurrentActorService;
 import com.freshloop.inventory.response.MovementPageResponse;
 import com.freshloop.inventory.response.BatchStatusChangePageResponse;
 import com.freshloop.shared.audit.repository.AuditEventRepository;
@@ -30,6 +31,7 @@ public class InventoryService {
     private final InventoryBatchRepository inventoryBatchRepository;
     private final StockMovementRepository stockMovementRepository;
     private final StoreService storeService;
+    private final CurrentActorService currentActorService;
     private final Clock applicationClock;
     private final AuditEventRepository auditEventRepository;
     private final ObjectMapper objectMapper;
@@ -76,13 +78,14 @@ public class InventoryService {
         getBatch(batchId);
         return MovementPageResponse.from(stockMovementRepository.findByStoreIdAndBatchId(
                 storeService.getStoreId(), batchId,
-                pageRequest(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"))));
+                pageRequest(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"))), currentActorService::actorLabel);
     }
 
     public BatchStatusChangePageResponse getStatusChanges(UUID batchId, int page, int size) {
         getBatch(batchId);
         return BatchStatusChangePageResponse.from(auditEventRepository.findByStoreIdAndEntityTypeAndEntityIdAndActionIn(
                 storeService.getStoreId(), "INVENTORY_BATCH", batchId, List.of("BLOCK_BATCH", "UNBLOCK_BATCH"),
-                pageRequest(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"))), objectMapper);
+                pageRequest(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"))), objectMapper,
+                currentActorService::actorLabel);
     }
 }
