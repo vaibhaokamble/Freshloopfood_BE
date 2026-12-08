@@ -41,6 +41,14 @@ public class Product {
 
     private boolean active = true;
 
+    @Column(nullable = false)
+    private long reorderPoint;
+
+    private UUID preferredSupplierId;
+
+    @Column(nullable = false)
+    private long defaultOrderQuantity = 1;
+
     @Version
     private long version;
 

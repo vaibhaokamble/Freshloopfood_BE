@@ -8,6 +8,7 @@ import com.freshloop.catalog.response.ProductPageResponse;
 import com.freshloop.catalog.response.ProductResponse;
 import com.freshloop.settings.service.StoreService;
 import com.freshloop.shared.error.ApiException;
+import com.freshloop.supplier.repository.SupplierRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
@@ -27,15 +28,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductService {
     private final ProductRepository productRepository;
     private final StoreService storeService;
+    private final SupplierRepository supplierRepository;
 
     @Transactional
     public ProductResponse createProduct(CreateProductRequest createProductRequest) {
         var product = new Product();
-        product.setStoreId(storeService.getStoreId());
+        UUID storeId = storeService.getStoreId();
+        product.setStoreId(storeId);
         product.setStockKeepingUnit(createProductRequest.stockKeepingUnit().strip().toUpperCase(Locale.ROOT));
         product.setName(createProductRequest.name().strip());
         product.setUnit(createProductRequest.unit().strip());
         product.setSellingPrice(new BigDecimal(createProductRequest.sellingPrice()).setScale(2, RoundingMode.UNNECESSARY));
+        product.setReorderPoint(createProductRequest.reorderPoint());
+        product.setPreferredSupplierId(resolvePreferredSupplier(storeId, createProductRequest.preferredSupplierId()));
+        product.setDefaultOrderQuantity(createProductRequest.defaultOrderQuantity());
         try {
             return ProductResponse.from(productRepository.saveAndFlush(product));
         } catch (DataIntegrityViolationException exception) {
@@ -115,10 +121,29 @@ public class ProductService {
             }
             product.setActive(updateProductRequest.active());
         }
+        if (providedFields.contains("reorderPoint")) {
+            if (updateProductRequest.reorderPoint() == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Reorder point is required.");
+            }
+            product.setReorderPoint(updateProductRequest.reorderPoint());
+        }
+        if (providedFields.contains("preferredSupplierId")) {
+            product.setPreferredSupplierId(resolvePreferredSupplier(product.getStoreId(), updateProductRequest.preferredSupplierId()));
+        }
+        if (providedFields.contains("defaultOrderQuantity")) {
+            if (updateProductRequest.defaultOrderQuantity() == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Default order quantity is required.");
+            }
+            product.setDefaultOrderQuantity(updateProductRequest.defaultOrderQuantity());
+        }
         boolean productChanged = !previousResponse.name().equals(product.getName())
                 || !previousResponse.unit().equals(product.getUnit())
                 || !previousResponse.sellingPrice().equals(product.getSellingPrice().toPlainString())
-                || previousResponse.active() != product.isActive();
+                || previousResponse.active() != product.isActive()
+                || previousResponse.reorderPoint() != product.getReorderPoint()
+                || !java.util.Objects.equals(previousResponse.preferredSupplierId(),
+                        product.getPreferredSupplierId() == null ? null : product.getPreferredSupplierId().toString())
+                || previousResponse.defaultOrderQuantity() != product.getDefaultOrderQuantity();
         productRepository.saveAndFlush(product);
         if (productChanged) storeService.increaseInventoryRevision(product.getStoreId());
         return ProductResponse.from(product);
@@ -153,5 +178,17 @@ public class ProductService {
     private void requireText(String value, String fieldName) {
         if (value == null || value.isBlank())
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", fieldName + " is required.");
+    }
+
+    private UUID resolvePreferredSupplier(UUID storeId, UUID supplierId) {
+        if (supplierId == null) return null;
+        var supplier = supplierRepository.findByStoreIdAndId(storeId, supplierId)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "PREFERRED_SUPPLIER_INVALID",
+                        "Preferred supplier must belong to this store."));
+        if (!supplier.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PREFERRED_SUPPLIER_INACTIVE",
+                    "Preferred supplier must be active." );
+        }
+        return supplier.getId();
     }
 }

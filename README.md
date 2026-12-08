@@ -79,7 +79,7 @@ Postman walkthrough (base URL `http://localhost:8080/api/v1`):
 
 Trace `SaleController -> CreateSaleRequest -> SaleService -> derived repositories`. The actor -> product -> store lock order coordinates sales with receiving and batch reviews. Sale, allocations, deductions, movements, audit, inventory revision and saved retry response commit together. Price/availability previews can change before confirmation; the saved response is authoritative. Quantities are 1..1,000,000, and total must fit NUMERIC(14,2).
 
-Verification: all **40 backend tests passed**, including 13 sales tests; the frontend production build and connected browser checks passed. Run `.\mvnw.cmd -Dtest=SaleControllerIntegrationTest test` with a dedicated test database, or `.\mvnw.cmd clean verify` for the full suite. See [sales implementation plan](FreshLoop_Documents/14_SALES_IMPLEMENTATION_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md). Security remains deferred and changes are uncommitted.
+Verification: all **40 backend tests passed**, including 13 sales tests; the frontend production build and connected browser checks passed. Run `.\mvnw.cmd -Dtest=SaleControllerIntegrationTest test` with a dedicated test database, or `.\mvnw.cmd clean verify` for the full suite. See [sales implementation plan](FreshLoop_Documents/14_SALES_IMPLEMENTATION_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md). Session authentication and role checks are enabled; changes remain uncommitted.
 
 ## Inventory inspection and batch availability
 
@@ -99,13 +99,13 @@ Expect HTTP/status 200 and the updated batch under data. To unblock, read its la
 
 Follow InventoryController -> UpdateBatchStatusRequest -> BatchStatusService. It locks the development actor, reads a batch reference projection, locks the product, then loads current batch state and checks version. Status/version, audit and inventory revision commit together; audit failure rolls them all back. No stock movement is inserted for a status review. The actor -> product -> store lock order matches receiving. Read paths use InventoryService and Spring Data derived repositories.
 
-Restart the updated backend so Flyway applies V005, the status-review history index. In React, open Inventory, choose filters, open a batch, select Block batch or Unblock batch, enter a reason and review the confirmation. Status reviews appear separately from stock history. UUIDs stay internal to the UI, and the actor remains Local development while security is deferred.
+Restart the updated backend so Flyway applies V005, the status-review history index. In React, sign in, open Inventory, choose filters, open a batch, select Block batch or Unblock batch, enter a reason and review the confirmation. Status reviews appear separately from stock history. UUIDs stay internal to the UI, and the actor label comes from the authenticated session or configured local development actor.
 
 Run `.\mvnw.cmd -Dtest=InventoryControllerIntegrationTest test` against a dedicated test database, or run the full suite using the setup below. See [the inventory plan](FreshLoop_Documents/13_INVENTORY_CONTROL_PLAN.md) and [verification record](FreshLoop_Documents/11_VERIFICATION_RECORD.md).
 
 ## Product and supplier CRUD
 
-The catalog supports create, read, partial update and deletion of unused records. UUIDs identify every resource. Responses use ApiResponse with status, message and data. Spring Security remains deferred for local development.
+The catalog supports create, read, partial update and deletion of unused records. UUIDs identify every resource. Responses use ApiResponse with status, message and data. Spring Security protects the routes and applies the configured role rules.
 
 | Operation | Products | Suppliers | Success |
 | --- | --- | --- | --- |
@@ -193,7 +193,7 @@ The ID and timestamps above are illustrative. Use data.id or the Location header
 
 UUIDs are generated for all current table identifiers. Migration V003 preserves existing records and their relationships while assigning new UUIDs. Existing numeric URLs must be replaced with IDs from the product listing. Spring Data derives repository queries from method names.
 
-Spring Security is deferred during local feature development. Start the backend normally and choose No Auth in Postman.
+Start the backend normally, obtain a session through the sign-in flow, and include that authenticated session when calling protected endpoints from Postman.
 
 1. POST `http://localhost:8080/api/v1/products` with Content-Type application/json and body `{"sku":"MILK-500","name":"Milk 500 ml","unit":"packet","sellingPrice":"30.00"}`. Expect 201 and a Location header.
 2. GET the returned Location, such as `http://localhost:8080/api/v1/products/7b605045-6790-4b4b-9b83-77aacd2b7891`, to retrieve the saved product.
@@ -301,3 +301,28 @@ Run `.\mvnw.cmd -Dtest=SupplierControllerIntegrationTest test` with the test dat
 The React catalog and receiving screens now use product and supplier data from these APIs.
 
 See the [feature delivery plan](FreshLoop_Documents/08_30_DAY_DELIVERY_PLAN.md), [planning handbook](FreshLoop_Documents/00_START_HERE.md), and [open decisions](FreshLoop_Documents/10_REVIEW_AND_DECISION_LOG.md#open-decisions-and-dependencies).
+## Supplier returns
+
+Restart the backend to apply Flyway V017, then open a batch in Inventory and
+choose **Record supplier return**. ADMIN and MANAGER users can enter the whole
+quantity physically sent back and a required reason. The server deducts the
+current batch balance and records a signed `SUPPLIER_RETURN` movement, while
+the original receipt and purchase-order delivery remain immutable. The write
+requires the current batch version and an `Idempotency-Key`; an uncertain
+response must retry the same request. Return history is available from the
+batch detail screen and `GET /api/v1/batches/{batchId}/supplier-returns`.
+
+## Low-stock reorder alerts
+
+Flyway V018 adds a per-product **Reorder point**. Set it while creating or
+editing a product; use `0` to disable the alert. The next successful analysis
+opens a `LOW_STOCK` alert when eligible analyzed stock is at or below that
+point, including zero-stock batches. Zero-stock batches are explained as
+`OUT_OF_STOCK` without producing a misleading numeric forecast. The alert
+follows the existing review lifecycle and links directly to Purchase Orders
+for the manager to decide and place the order manually.
+
+Products can also store an optional active preferred supplier and a default
+order quantity. Low-stock purchase-order drafts use those settings when they
+are still valid; supplier ownership and activity are validated by the product
+service, and deleting a supplier clears its product preference.

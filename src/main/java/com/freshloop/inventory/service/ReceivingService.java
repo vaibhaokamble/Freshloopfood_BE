@@ -46,6 +46,7 @@ public class ReceivingService {
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final Clock applicationClock;
     private final ObjectMapper objectMapper;
+    private final com.freshloop.purchasing.repository.PurchaseOrderRepository purchaseOrders;
 
     public record ReceiptResult(ReceiptResponse receiptResponse, boolean replayed) {}
     public record ReceivingContext(String timezone, LocalDate businessDate, String actorLabel) {}
@@ -76,7 +77,7 @@ public class ReceivingService {
         var normalizedRequest = new CreateReceiptRequest(createReceiptRequest.productId(),
                 createReceiptRequest.supplierId(), createReceiptRequest.batchCode().strip(),
                 createReceiptRequest.quantity(), unitCost.toPlainString(),
-                createReceiptRequest.receivedOn(), createReceiptRequest.expiresOn());
+                createReceiptRequest.receivedOn(), createReceiptRequest.expiresOn(), createReceiptRequest.purchaseOrderId());
         String payloadHash = hashPayload(normalizedRequest);
 
         // Locking the actor serializes this actor's retry checks before any product lock is acquired.
@@ -101,6 +102,23 @@ public class ReceivingService {
         if (!supplier.isActive()) {
             throw new ApiException(HttpStatus.CONFLICT, "SUPPLIER_INACTIVE", "Activate the supplier before receiving stock.");
         }
+        if (normalizedRequest.purchaseOrderId() != null) {
+            // Product locking precedes the order lock for every delivery, including different actors.
+            var order = purchaseOrders.findLockedByStoreIdAndId(storeId, normalizedRequest.purchaseOrderId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Purchase order not found."));
+            if (!order.getProductId().equals(product.getId()) || !order.getSupplierId().equals(supplier.getId()))
+                throw new ApiException(HttpStatus.CONFLICT, "ORDER_DELIVERY_MISMATCH", "The product and supplier must match the selected purchase order.");
+            if (order.getCancelledAt() != null)
+                throw new ApiException(HttpStatus.CONFLICT, "ORDER_CANCELLED", "This purchase order was cancelled and cannot receive further deliveries.");
+            if (!order.getUnit().equals(product.getUnit()))
+                throw new ApiException(HttpStatus.CONFLICT, "ORDER_UNIT_CHANGED",
+                        "This order was placed in " + order.getUnit() + ". Restore that product unit before receiving against this order.");
+            long remaining = order.getOrderedQuantity() - order.getReceivedQuantity();
+            if (normalizedRequest.quantity() > remaining)
+                throw new ApiException(HttpStatus.CONFLICT, "ORDER_QUANTITY_EXCEEDED",
+                        "This order has " + remaining + " " + order.getUnit() + " remaining. Receive no more than that quantity.");
+            order.setReceivedQuantity(order.getReceivedQuantity() + normalizedRequest.quantity());
+        }
         LocalDate today = getReceivingContext().businessDate();
         if (normalizedRequest.receivedOn().isAfter(today)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Received date cannot be in the future.");
@@ -119,6 +137,7 @@ public class ReceivingService {
         receipt.setStoreId(storeId);
         receipt.setProductId(product.getId());
         receipt.setSupplierId(supplier.getId());
+        receipt.setPurchaseOrderId(normalizedRequest.purchaseOrderId());
         receipt.setBatchCode(normalizedRequest.batchCode());
         receipt.setQuantity(normalizedRequest.quantity());
         receipt.setUnitCost(unitCost);

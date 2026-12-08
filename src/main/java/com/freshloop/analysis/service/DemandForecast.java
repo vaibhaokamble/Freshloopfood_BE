@@ -38,6 +38,11 @@ final class DemandForecast {
             return new Estimate(observedDays, confidence, eligibility, reason, "UNAVAILABLE",
                     null, null, null, null, null, null);
         }
+        if (quantity == 0) {
+            return new Estimate(observedDays, confidence, eligibility, "OUT_OF_STOCK", "NONE",
+                    units(salesUnits), units(priorExpectedNumerator), BigDecimal.ZERO, BigDecimal.ZERO,
+                    null, BigDecimal.ZERO);
+        }
 
         var quantityNumerator = BigDecimal.valueOf(quantity).multiply(denominator);
         var capacityNumerator = salesUnits.multiply(BigDecimal.valueOf(daysRemaining)).subtract(priorExpectedNumerator);

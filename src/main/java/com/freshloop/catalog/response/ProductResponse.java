@@ -6,13 +6,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 public record ProductResponse(String id, @JsonProperty("sku") String stockKeepingUnit,
-        String name, String unit, String sellingPrice, boolean active,
+        String name, String unit, String sellingPrice, boolean active, long reorderPoint,
+        String preferredSupplierId, long defaultOrderQuantity,
         LocalDate observationStartDate, long version, Instant createdAt, Instant updatedAt) {
 
     public static ProductResponse from(Product product) {
         return new ProductResponse(product.getId().toString(), product.getStockKeepingUnit(),
                 product.getName(), product.getUnit(), product.getSellingPrice().toPlainString(),
-                product.isActive(), product.getObservationStartDate(), product.getVersion(),
+                product.isActive(), product.getReorderPoint(),
+                product.getPreferredSupplierId() == null ? null : product.getPreferredSupplierId().toString(),
+                product.getDefaultOrderQuantity(), product.getObservationStartDate(), product.getVersion(),
                 product.getCreatedAt(), product.getUpdatedAt());
     }
 }

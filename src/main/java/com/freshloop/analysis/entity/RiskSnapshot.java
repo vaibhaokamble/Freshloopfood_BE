@@ -36,6 +36,7 @@ public class RiskSnapshot {
     private LocalDate receivedOn;
     private LocalDate expiresOn;
     private long quantity;
+    private long reorderPoint;
     private int daysRemaining;
     private LocalDate observationStartDate;
     private int observedDays;

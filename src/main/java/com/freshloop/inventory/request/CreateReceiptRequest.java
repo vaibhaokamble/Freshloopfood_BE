@@ -1,5 +1,6 @@
 package com.freshloop.inventory.request;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -23,5 +24,10 @@ public record CreateReceiptRequest(
                 message = "Unit cost must have at most 12 whole digits and two decimal places.")
         @DecimalMin(value = "0.00", message = "Unit cost cannot be negative.") String unitCost,
         @NotNull(message = "Received date is required.") LocalDate receivedOn,
-        @NotNull(message = "Expiry date is required.") LocalDate expiresOn) {
+        @NotNull(message = "Expiry date is required.") LocalDate expiresOn,
+        @JsonInclude(JsonInclude.Include.NON_NULL) UUID purchaseOrderId) {
+    public CreateReceiptRequest(UUID productId, UUID supplierId, String batchCode, Long quantity,
+            String unitCost, LocalDate receivedOn, LocalDate expiresOn) {
+        this(productId, supplierId, batchCode, quantity, unitCost, receivedOn, expiresOn, null);
+    }
 }

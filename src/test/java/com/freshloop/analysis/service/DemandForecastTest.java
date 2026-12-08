@@ -90,6 +90,18 @@ class DemandForecastTest {
         assertThat(estimate.retailExposure()).isEqualByComparingTo("300.00");
     }
 
+    @Test
+    void zeroStockIsExplainableWithoutDividingByZero() {
+        var forecast = new DemandForecast(TODAY, TODAY.minusDays(7), 14);
+        var estimate = forecast.allocate(0, 5, PRICE, true, "ACTIVE");
+        assertThat(estimate.eligibility()).isEqualTo("ELIGIBLE");
+        assertThat(estimate.reason()).isEqualTo("OUT_OF_STOCK");
+        assertThat(estimate.band()).isEqualTo("NONE");
+        assertThat(estimate.expectedUnits()).isZero();
+        assertThat(estimate.surplusUnits()).isZero();
+        assertThat(estimate.riskPercent()).isNull();
+    }
+
     @ParameterizedTest
     @CsvSource({"true,ACTIVE,0,DATE_INELIGIBLE", "true,ACTIVE,-1,DATE_INELIGIBLE",
             "false,ACTIVE,2,PRODUCT_INACTIVE", "true,BLOCKED,2,BLOCKED"})

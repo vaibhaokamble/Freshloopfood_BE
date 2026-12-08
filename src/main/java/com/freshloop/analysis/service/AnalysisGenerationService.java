@@ -79,7 +79,7 @@ public class AnalysisGenerationService {
         attempt.setPolicyVersion(DemandForecast.POLICY_VERSION);
 
         var batches = inventoryBatchRepository.findAllByStoreIdAndAvailableQuantityGreaterThan(
-                storeId, 0, Sort.by("productId", "expiresOn", "receivedOn", "id"));
+                storeId, -1, Sort.by("productId", "expiresOn", "receivedOn", "id"));
         var salesByProduct = observedSales(attempt, batches, zone);
         attempt.setStatus("COMPLETE");
         attempt.setBatchCount(batches.size());
@@ -148,6 +148,7 @@ public class AnalysisGenerationService {
         snapshot.setReceivedOn(batch.getReceivedOn());
         snapshot.setExpiresOn(batch.getExpiresOn());
         snapshot.setQuantity(batch.getAvailableQuantity());
+        snapshot.setReorderPoint(product.getReorderPoint());
         snapshot.setDaysRemaining(daysRemaining);
         snapshot.setObservationStartDate(product.getObservationStartDate());
         snapshot.setSalesUnits(salesUnits);

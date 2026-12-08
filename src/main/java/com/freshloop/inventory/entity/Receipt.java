@@ -37,6 +37,8 @@ public class Receipt {
     @Column(name = "supplier_id", nullable = false)
     private UUID supplierId;
 
+    private UUID purchaseOrderId;
+
     @Column(nullable = false, length = 80)
     private String batchCode;
 

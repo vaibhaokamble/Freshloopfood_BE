@@ -40,6 +40,9 @@ public class StockMovement {
     private UUID saleId;
 
     private UUID wasteEventId;
+    private UUID stockCountId;
+
+    private UUID supplierReturnId;
 
     @Column(nullable = false)
     private UUID actorId;

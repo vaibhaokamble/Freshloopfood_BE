@@ -73,6 +73,10 @@ public class AlertConditionService {
                 && ("HIGH".equals(snapshot.getBand()) || "CRITICAL".equals(snapshot.getBand()))) {
             conditions.add("SURPLUS");
         }
+        if (snapshot.isProductActive() && "ELIGIBLE".equals(snapshot.getEligibility()) && snapshot.getReorderPoint() > 0
+                && snapshot.getQuantity() <= snapshot.getReorderPoint()) {
+            conditions.add("LOW_STOCK");
+        }
         return conditions;
     }
 

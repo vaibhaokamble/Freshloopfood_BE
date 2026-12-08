@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AlertReviewService {
-    private static final Set<String> TYPES = Set.of("NEAR_EXPIRY", "DATE_INELIGIBLE", "BLOCKED_STOCK", "SURPLUS");
+    private static final Set<String> TYPES = Set.of("NEAR_EXPIRY", "DATE_INELIGIBLE", "BLOCKED_STOCK", "SURPLUS", "LOW_STOCK");
     private static final Set<String> STATUSES = Set.of("OPEN", "ACKNOWLEDGED", "RESOLVED");
     private final StoreService storeService;
     private final CurrentActorService currentActorService;

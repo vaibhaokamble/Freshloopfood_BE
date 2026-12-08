@@ -65,6 +65,11 @@ public class SecurityConfiguration {
                                 "/api/v1/suppliers", "/api/v1/batches", "/api/v1/batches/*",
                                 "/api/v1/sales", "/api/v1/sales/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/sales").authenticated()
+                        .requestMatchers("/api/v1/purchase-orders", "/api/v1/purchase-orders/**").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/batches/*/stock-counts").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/batches/*/stock-counts").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/batches/*/supplier-returns").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/batches/*/supplier-returns").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/products", "/api/v1/suppliers").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/*", "/api/v1/suppliers/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/products/*", "/api/v1/suppliers/*").hasRole("ADMIN")

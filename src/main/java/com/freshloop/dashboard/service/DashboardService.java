@@ -6,6 +6,7 @@ import com.freshloop.analysis.service.RiskReviewService;
 import com.freshloop.catalog.repository.ProductRepository;
 import com.freshloop.dashboard.response.DashboardResponse;
 import com.freshloop.inventory.repository.InventoryBatchRepository;
+import com.freshloop.purchasing.repository.PurchaseOrderRepository;
 import com.freshloop.sales.entity.Sale;
 import com.freshloop.sales.repository.SaleRepository;
 import com.freshloop.settings.repository.StoreRepository;
@@ -38,6 +39,7 @@ public class DashboardService {
     private final AlertRepository alertRepository;
     private final RiskSnapshotRepository riskSnapshotRepository;
     private final RiskReviewService riskReviewService;
+    private final PurchaseOrderRepository purchaseOrders;
     private final Clock clock;
 
     public DashboardResponse getDashboard(LocalDate requestedFrom, LocalDate requestedTo) {
@@ -85,6 +87,8 @@ public class DashboardService {
                 productRepository.countByStoreIdAndActiveTrue(storeId), saleable, nearExpiry,
                 salesValue.toPlainString(), wasteCost.toPlainString(), from, to,
                 alertRepository.countByStoreIdAndConditionActiveTrueAndStatusIn(storeId, List.of("OPEN", "ACKNOWLEDGED")),
-                exposure, success == null ? null : success.completedAt(), analysis.freshness(), analysis);
+                exposure, success == null ? null : success.completedAt(), analysis.freshness(), analysis,
+                purchaseOrders.countOpenOrders(storeId), purchaseOrders.countPartiallyReceivedOrders(storeId),
+                purchaseOrders.sumOutstandingQuantity(storeId));
     }
 }
