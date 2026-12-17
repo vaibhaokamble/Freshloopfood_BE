@@ -167,11 +167,20 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void unknownOrAlreadyVerifiedEmailNeverSendsCode() {
-        service.resend("unknown@example.com");
+    void unknownVerifiedOrRevokedEmailExplainsThatVerificationIsNotPending() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resend("unknown@example.com"))
+                .isInstanceOfSatisfying(com.freshloop.shared.error.ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("VERIFICATION_NOT_PENDING"));
         var user = user();
         user.setActive(true);
-        service.resend(user.getEmail());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resend(user.getEmail()))
+                .isInstanceOfSatisfying(com.freshloop.shared.error.ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("VERIFICATION_NOT_PENDING"));
+        user.setActive(false);
+        user.setAccessRevoked(true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resend(user.getEmail()))
+                .isInstanceOfSatisfying(com.freshloop.shared.error.ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("VERIFICATION_NOT_PENDING"));
         org.mockito.Mockito.verifyNoInteractions(mailSender, verificationRepository);
     }
 

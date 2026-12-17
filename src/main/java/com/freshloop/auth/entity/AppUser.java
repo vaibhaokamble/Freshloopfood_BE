@@ -23,4 +23,6 @@ public class AppUser {
     private String role;
     private boolean active;
     private long sessionVersion;
+    private UUID supplierId;
+    private boolean accessRevoked;
 }

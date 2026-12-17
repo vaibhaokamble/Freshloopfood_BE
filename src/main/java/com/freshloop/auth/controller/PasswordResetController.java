@@ -32,7 +32,7 @@ public class PasswordResetController {
         attempts.failed(request.getRemoteAddr(), "password-reset");
         passwordResetService.requestCode(body.email());
         return ResponseEntity.accepted().body(new ApiResponse<>(202,
-                "If this email belongs to an active account, a reset code has been sent.", null));
+                "A password reset code was sent to your registered email.", null));
     }
 
     @PostMapping("/reset-password")

@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PasswordResetControllerSecurityTest {
     @Autowired MockMvc http;
     @Autowired ObjectMapper mapper;
+    @Autowired PasswordResetService resets;
     record Csrf(MockHttpSession session, String token) {}
     Csrf csrf() throws Exception {
         var result = http.perform(get("/api/v1/auth/csrf")).andReturn();
@@ -44,7 +45,7 @@ class PasswordResetControllerSecurityTest {
                         .contentType("application/json").content(body)).andExpect(status().isOk());
     }
 
-    @Test void requestCodeRequiresCsrfAndReturnsGenericAcceptedMessage() throws Exception {
+    @Test void requestCodeRequiresCsrfAndConfirmsTheCompletedSend() throws Exception {
         var csrf = csrf();
         http.perform(post("/api/v1/auth/request-password-reset").session(csrf.session())
                         .contentType("application/json").content("{\"email\":\"owner@example.com\"}"))
@@ -55,7 +56,17 @@ class PasswordResetControllerSecurityTest {
         http.perform(post("/api/v1/auth/request-password-reset").session(csrf.session()).header("X-CSRF-TOKEN", csrf.token())
                         .contentType("application/json").content("{\"email\":\"owner@example.com\"}"))
                 .andExpect(status().isAccepted()).andExpect(jsonPath("$.message").value(
-                        "If this email belongs to an active account, a reset code has been sent."));
+                        "A password reset code was sent to your registered email."));
+    }
+
+    @Test void unavailableAccountDoesNotReturnAccepted() throws Exception {
+        doThrow(new com.freshloop.shared.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                "PASSWORD_RESET_UNAVAILABLE", "Create or verify your account first."))
+                .when(resets).requestCode("missing@example.test");
+        var csrf = csrf();
+        http.perform(post("/api/v1/auth/request-password-reset").session(csrf.session()).header("X-CSRF-TOKEN", csrf.token())
+                .contentType("application/json").content("{\"email\":\"missing@example.test\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PASSWORD_RESET_UNAVAILABLE"));
     }
 
     @TestConfiguration static class Fixtures {

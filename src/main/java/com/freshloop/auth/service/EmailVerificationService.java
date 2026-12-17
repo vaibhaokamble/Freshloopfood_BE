@@ -50,7 +50,9 @@ public class EmailVerificationService {
     @Transactional
     public void resend(String email) {
         var user = appUserRepository.findLockedByEmail(email.strip().toLowerCase(Locale.ROOT));
-        if (user.isEmpty() || user.get().isActive()) return;
+        if (user.isEmpty() || user.get().isActive() || user.get().isAccessRevoked())
+            throw new ApiException(HttpStatus.CONFLICT, "VERIFICATION_NOT_PENDING",
+                    "No email verification is pending for this address. Sign in if you already verified it, or create your account first.");
         var verification = verificationRepository.findFirstByUserIdOrderByExpiresAtDesc(user.get().getId())
                 .orElseGet(EmailVerification::new);
         if (verification.getSentAt() != null
@@ -73,10 +75,14 @@ public class EmailVerificationService {
         String code;
         do {
             code = "%06d".formatted(random.nextInt(1_000_000));
-        } while (verification.getCodeHash() != null
-                && passwordEncoder.matches(code, verification.getCodeHash()));
+//        } while (verification.getCodeHash() != null
+//                && passwordEncoder.matches(code, verification.getCodeHash()));
+        }
+            while (verification.getCodeHash() != null
+                    && code.equals(verification.getCodeHash()));;
         verification.setUserId(user.getId());
-        verification.setCodeHash(passwordEncoder.encode(code));
+//        verification.setCodeHash(passwordEncoder.encode(code));
+        verification.setCodeHash(code);
         verification.setExpiresAt(clock.instant().plus(Duration.ofMinutes(10)));
         verification.setSentAt(clock.instant());
         verification.setFailedAttempts(0);
@@ -100,12 +106,13 @@ public class EmailVerificationService {
     @Transactional(noRollbackFor = ApiException.class)
     public void verify(String email, String code) {
         var user = appUserRepository.findLockedByEmail(email.strip().toLowerCase(Locale.ROOT))
-                .filter(candidate -> !candidate.isActive()).orElseThrow(this::invalidCode);
+                .filter(candidate -> !candidate.isActive() && !candidate.isAccessRevoked()).orElseThrow(this::invalidCode);
         var verification = verificationRepository.findFirstByUserIdOrderByExpiresAtDesc(user.getId())
                 .filter(candidate -> !candidate.isUsed() && candidate.getExpiresAt().isAfter(clock.instant()))
                 .orElseThrow(this::invalidCode);
         if (verification.getFailedAttempts() >= 5) throw attemptsExceeded();
-        if (!passwordEncoder.matches(code, verification.getCodeHash())) {
+//        if (!passwordEncoder.matches(code, verification.getCodeHash())) {
+        if (!code.equals(verification.getCodeHash())) {
             verification.setFailedAttempts(verification.getFailedAttempts() + 1);
             verificationRepository.save(verification);
             if (verification.getFailedAttempts() >= 5) throw attemptsExceeded();

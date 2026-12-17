@@ -60,6 +60,7 @@ public class AuthenticationController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestParam String username, @RequestParam String password,
+            @RequestParam(defaultValue = "") String access,
             HttpServletRequest request, HttpServletResponse response) {
         long retryAfter = loginAttemptService.retryAfterSeconds(request.getRemoteAddr(), username);
         if (retryAfter > 0) return ResponseEntity.status(429).header("Retry-After", Long.toString(retryAfter))
@@ -67,13 +68,16 @@ public class AuthenticationController {
         try {
             var authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(username, password));
+            var principal = (AuthenticatedUser) authentication.getPrincipal();
+            if (!access.isBlank() && !access.equals(principal.role()))
+                throw new org.springframework.security.authentication.BadCredentialsException("Account type mismatch");
             establishSession(authentication, request, response);
             loginAttemptService.succeeded(request.getRemoteAddr(), username);
             return ResponseEntity.ok(new ApiResponse<>(200, "Signed in successfully.", currentUser(authentication)));
         } catch (AuthenticationException exception) {
             loginAttemptService.failed(request.getRemoteAddr(), username);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-                    ApiError.of("AUTHENTICATION_FAILED", "Check your username and password.", List.of()));
+                    ApiError.of("AUTHENTICATION_FAILED", "Check your account type, username and password.", List.of()));
         }
     }
 
@@ -101,7 +105,7 @@ public class AuthenticationController {
         loginAttemptService.failed(httpRequest.getRemoteAddr(), key);
         emailVerificationService.resend(request.email());
         return ResponseEntity.accepted().body(new ApiResponse<>(202,
-                "If this email belongs to an unverified account, a verification code has been sent.", null));
+                "A new verification code was sent to your signup email.", null));
     }
 
     private void establishSession(Authentication authentication, HttpServletRequest request,

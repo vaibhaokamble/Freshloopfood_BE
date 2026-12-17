@@ -61,16 +61,26 @@ public class SecurityConfiguration {
                                 "/api/v1/auth/csrf", "/api/v1/auth/login", "/api/v1/auth/signup",
                                 "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
                                 "/api/v1/auth/request-password-reset", "/api/v1/auth/reset-password").permitAll()
+                        .requestMatchers("/api/v1/auth/invitations/inspect", "/api/v1/auth/invitations/accept",
+                                "/api/v1/auth/customer-store/*", "/api/v1/auth/customer-signup").permitAll()
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout").authenticated()
+                        .requestMatchers("/api/v1/team/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/portal/customer/products").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/portal/supplier/orders").hasRole("SUPPLIER")
+                        .requestMatchers("/api/v1/portal/**").denyAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*",
+                                "/api/v1/products/*/image",
                                 "/api/v1/suppliers", "/api/v1/batches", "/api/v1/batches/*",
-                                "/api/v1/sales", "/api/v1/sales/*").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/sales").authenticated()
+                                "/api/v1/sales", "/api/v1/sales/*").hasAnyRole("ADMIN", "MANAGER", "CLERK")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/sales").hasAnyRole("ADMIN", "MANAGER", "CLERK")
                         .requestMatchers("/api/v1/purchase-orders", "/api/v1/purchase-orders/**").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/batches/*/stock-counts").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/batches/*/stock-counts").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/batches/*/supplier-returns").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/batches/*/supplier-returns").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/products", "/api/v1/suppliers").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/products/*/image").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/products/*/image").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/*", "/api/v1/suppliers/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/products/*", "/api/v1/suppliers/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/suppliers/*", "/api/v1/receipts/**",
@@ -81,7 +91,7 @@ public class SecurityConfiguration {
                                 "/api/v1/analysis-runs").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/batches/*/status",
                                 "/api/v1/alerts/*/review").hasAnyRole("ADMIN", "MANAGER")
-                        .anyRequest().authenticated())
+                        .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) ->
                                 writeError(response, objectMapper, 401, "AUTHENTICATION_REQUIRED", "Sign in to continue."))

@@ -122,11 +122,20 @@ class PasswordResetServiceTest {
         assertThat(reset.getSentInWindow()).isEqualTo(1);
     }
 
-    @Test void unknownOrInactiveAccountsNeverSendMail() {
-        service.requestCode("unknown@example.com");
+    @Test void unknownInactiveAndRevokedAccountsReturnAnActionableErrorWithoutSendingMail() {
+        assertThatThrownBy(() -> service.requestCode("unknown@example.com"))
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("PASSWORD_RESET_UNAVAILABLE"));
         var user = user();
         user.setActive(false);
-        service.requestCode(user.getEmail());
+        assertThatThrownBy(() -> service.requestCode(user.getEmail()))
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("PASSWORD_RESET_UNAVAILABLE"));
+        user.setActive(true);
+        user.setAccessRevoked(true);
+        assertThatThrownBy(() -> service.requestCode(user.getEmail()))
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("PASSWORD_RESET_UNAVAILABLE"));
         verifyNoInteractions(mail, resets);
     }
 

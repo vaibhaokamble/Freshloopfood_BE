@@ -49,6 +49,9 @@ public class Product {
     @Column(nullable = false)
     private long defaultOrderQuantity = 1;
 
+    @Column(nullable = false)
+    private long imageVersion;
+
     @Version
     private long version;
 

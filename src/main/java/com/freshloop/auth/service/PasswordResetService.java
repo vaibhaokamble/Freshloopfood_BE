@@ -39,7 +39,9 @@ public class PasswordResetService {
     @Transactional
     public void requestCode(String email) {
         var user = users.findLockedByEmail(email.strip().toLowerCase(Locale.ROOT));
-        if (user.isEmpty() || !user.get().isActive()) return;
+        if (user.isEmpty() || !user.get().isActive() || user.get().isAccessRevoked())
+            throw new ApiException(HttpStatus.CONFLICT, "PASSWORD_RESET_UNAVAILABLE",
+                    "Password reset is unavailable for this email. Create an account if you have not registered, or verify your signup email first. If access was removed, contact the store owner.");
         if (from.isBlank()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                 "MAIL_UNAVAILABLE", "Email delivery is unavailable. Try again later.");
         var reset = resets.findByUserId(user.get().getId()).orElseGet(PasswordReset::new);
@@ -76,7 +78,7 @@ public class PasswordResetService {
     @Transactional(noRollbackFor = ApiException.class)
     public void resetPassword(String email, String code, String password) {
         var user = users.findLockedByEmail(email.strip().toLowerCase(Locale.ROOT))
-                .filter(candidate -> candidate.isActive()).orElseThrow(this::invalidCode);
+                .filter(candidate -> candidate.isActive() && !candidate.isAccessRevoked()).orElseThrow(this::invalidCode);
         var reset = resets.findByUserId(user.getId())
                 .filter(candidate -> !candidate.isUsed() && candidate.getExpiresAt().isAfter(clock.instant()))
                 .orElseThrow(this::invalidCode);

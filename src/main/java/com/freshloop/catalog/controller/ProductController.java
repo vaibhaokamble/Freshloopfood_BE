@@ -11,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.core.JacksonException;
 import com.freshloop.catalog.response.ProductResponse;
 import com.freshloop.catalog.service.ProductService;
+import com.freshloop.catalog.service.ProductImageService;
 import com.freshloop.shared.response.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -27,6 +28,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
 import com.freshloop.catalog.response.ProductPageResponse;
 
 @RestController
@@ -34,8 +38,29 @@ import com.freshloop.catalog.response.ProductPageResponse;
 @RequiredArgsConstructor
 public class ProductController {
     private final ProductService productService;
+    private final ProductImageService productImageService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
+
+    @GetMapping("/{productId}/image")
+    public ResponseEntity<byte[]> getImage(@PathVariable UUID productId) {
+        var image = productImageService.get(productId);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType()))
+                .cacheControl(CacheControl.noStore()).body(image.bytes());
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping(value = "/{productId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<ProductResponse>> saveImage(@PathVariable UUID productId,
+            @RequestParam("file") MultipartFile file) {
+        productImageService.save(productId, file);
+        return ResponseEntity.ok(new ApiResponse<>(200, "Product image saved.", productService.getProduct(productId)));
+    }
+
+    @DeleteMapping("/{productId}/image")
+    public ResponseEntity<ApiResponse<ProductResponse>> deleteImage(@PathVariable UUID productId) {
+        productImageService.delete(productId);
+        return ResponseEntity.ok(new ApiResponse<>(200, "Product image removed.", productService.getProduct(productId)));
+    }
 
     @PostMapping
     public ResponseEntity<ApiResponse<ProductResponse>> createProduct(
