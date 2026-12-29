@@ -20,7 +20,8 @@ class ProductImageServiceTest {
     private final ProductRepository products = mock(ProductRepository.class);
     private final StoreService stores = mock(StoreService.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final ProductImageService service = new ProductImageService(products, stores, jdbc);
+    private final ProductImageStorage storage = mock(ProductImageStorage.class);
+    private final ProductImageService service = new ProductImageService(products, stores, jdbc, storage);
     private final UUID storeId = UUID.randomUUID();
     private final UUID productId = UUID.randomUUID();
 
@@ -35,7 +36,9 @@ class ProductImageServiceTest {
         service.save(productId, image);
 
         assertThat(product.getImageVersion()).isEqualTo(1);
-        verify(jdbc).update(any(String.class), eq(productId), eq("image/jpeg"), any(byte[].class));
+        verify(storage).upload(startsWith("stores/" + storeId + "/products/" + productId + "/"),
+                eq("image/jpeg"), any(byte[].class));
+        verify(jdbc).update(any(String.class), eq(productId), eq("image/jpeg"), any(String.class));
         verify(products).saveAndFlush(product);
     }
 
@@ -48,6 +51,7 @@ class ProductImageServiceTest {
                 new MockMultipartFile("file", "milk.jpg", "image/jpeg", new byte[] {1})))
                 .isInstanceOf(ApiException.class);
         verifyNoInteractions(jdbc);
+        verifyNoInteractions(storage);
     }
 
     @Test
@@ -59,5 +63,6 @@ class ProductImageServiceTest {
                 new MockMultipartFile("file", "fake.jpg", "image/jpeg", new byte[] {1, 2, 3})))
                 .isInstanceOf(ApiException.class);
         verifyNoInteractions(jdbc);
+        verifyNoInteractions(storage);
     }
 }

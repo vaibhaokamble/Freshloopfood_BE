@@ -29,6 +29,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final StoreService storeService;
     private final SupplierRepository supplierRepository;
+    private final ProductImageService productImageService;
 
     @Transactional
     public ProductResponse createProduct(CreateProductRequest createProductRequest) {
@@ -155,6 +156,7 @@ public class ProductService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Product not found."));
         checkVersion(product, version);
         if (product.getObservationStartDate() != null) throw productInUse();
+        productImageService.cleanupAfterProductDeletion(productId);
         try {
             productRepository.delete(product);
             productRepository.flush();
